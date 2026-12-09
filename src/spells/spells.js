@@ -5,6 +5,7 @@ import { emit, burst, drawGlow } from '../engine/particles.js';
 import { damageEnemy } from '../enemies/enemies.js';
 import { aimForCast } from '../player/player.js';
 import { sfx } from '../audio/audio.js';
+import { hasLeg } from '../legendaries/legendaries.js';
 
 export const MAX_SKILL = 5;
 export const SPELL_IDS = ['flame', 'lightning', 'frost', 'hellfire'];
@@ -61,12 +62,14 @@ export const manaCost = (id) => (id === 'flame' ? 0 : spellStats(id, G.player.sk
 const bolts = []; // { pts:[[x,y]...], t, life }
 const rings = []; // frost rings
 const meteors = [];
+const fires = []; // burning ground left by the Hellfire Crown
 let flameTick = 0;
 
 export function clearSpells() {
   bolts.length = 0;
   rings.length = 0;
   meteors.length = 0;
+  fires.length = 0;
 }
 
 const handOrigin = (p, a) => [p.x + Math.cos(a) * 22, p.y - 26 + Math.sin(a) * 13];
@@ -83,15 +86,17 @@ export function updateFlame(dt, held) {
   const weak = p.mana < cost;
   if (!weak) p.mana -= cost;
   p.flameWeak = weak;
+  const twin = hasLeg('twin'); // Twin Jet Wand: two wider jets
+  const half = st.half * (twin ? 1.6 : 1);
   const range = st.range * (weak ? 0.6 : 1);
   p.cast = { id: 'flame', t: 0.12 };
   const aim = p.aim;
   const [ox, oy] = handOrigin(p, aim);
 
   // visuals: a cone of fire particles
-  const n = weak ? 2 : 5;
+  const n = weak ? 2 : twin ? 8 : 5;
   for (let i = 0; i < n; i++) {
-    const a = aim + rand(-st.half, st.half) * 0.9;
+    const a = twin ? aim + (i % 2 ? 1 : -1) * half * 0.5 + rand(-half, half) * 0.42 : aim + rand(-half, half) * 0.9;
     const sp = (range / 0.4) * rand(0.65, 1.1);
     emit(Math.random() < 0.3 ? 'ember' : 'fire', ox, oy, Math.cos(a) * sp, Math.sin(a) * sp, rand(0.3, 0.44), rand(4, 7), weak ? 30 : 62, 1.6, -30, weak ? 0.6 : 0.9);
   }
@@ -106,7 +111,7 @@ export function updateFlame(dt, held) {
       const dx = e.x - p.x, dy = e.y - p.y;
       const d = Math.hypot(dx, dy);
       if (d > range + e.r) continue;
-      const tol = st.half + Math.atan2(e.r, Math.max(d, 1));
+      const tol = half + Math.atan2(e.r, Math.max(d, 1));
       if (d > 26 && Math.abs(angleDiff(aim, Math.atan2(dy, dx))) > tol) continue;
       damageEnemy(e, st.dps * 0.1 * (weak ? 0.4 : 1), { spell: 'flame', tick: true, angle: aim, knock: 14 });
       if (!e.dead) {
@@ -155,9 +160,12 @@ function castLightning(st) {
   p.cast = { id: 'lightning', t: 0.3 };
   const pts = [handOrigin(p, p.aim)];
   const hit = new Set();
+  const storm = hasLeg('storm'); // Stormbringer Amulet: +2 jumps, mana per jump
+  const jumps = st.jumps + (storm ? 2 : 0);
   let cur = target, dmg = st.dmg;
-  for (let j = 0; j <= st.jumps && cur; j++) {
+  for (let j = 0; j <= jumps && cur; j++) {
     hit.add(cur);
+    if (storm) p.mana = Math.min(p.d.maxMana, p.mana + p.d.maxMana * 0.04);
     pts.push([cur.x, cur.y - cur.h * 0.5]);
     burst('spark', cur.x, cur.y - cur.h * 0.5, 8, 160, 0.3, 5);
     const from = cur;
@@ -182,7 +190,7 @@ function castLightning(st) {
 function castFrost(st) {
   const p = G.player;
   p.cast = { id: 'frost', t: 0.45 };
-  rings.push({ x: p.x, y: p.y, r: 16, maxR: st.radius, st, hit: new Set() });
+  rings.push({ x: p.x, y: p.y, r: 16, maxR: st.radius, st, hit: new Set(), winter: hasLeg('winter') });
   sfx('frost');
   return true;
 }
@@ -228,7 +236,8 @@ export function updateSpells(dt) {
         const a = Math.atan2(e.y - r.y, e.x - r.x);
         damageEnemy(e, r.st.dmg, { spell: 'frost', angle: a, knock: 90 });
         if (!e.dead) {
-          e.freezeT = e.boss ? r.st.freeze * 0.35 : r.st.freeze;
+          e.freezeT = e.boss ? r.st.freeze * 0.35 : r.st.freeze + (r.winter ? 1.5 : 0);
+          if (r.winter && !e.boss) e.stone = true;
           e.slowT = r.st.slow + e.freezeT;
           e.burnT = 0;
         }
@@ -261,8 +270,19 @@ export function updateSpells(dt) {
       shake(6);
       G.flash = Math.max(G.flash, 0.1);
       sfx('boom');
+      if (hasLeg('crown')) fires.push({ x: m.x, y: m.y, r: m.st.radius * 0.85, t: 3, tick: 0, dmg: m.st.dmg * 0.14 });
       meteors.splice(i, 1);
     }
+  }
+  for (let i = fires.length - 1; i >= 0; i--) {
+    const f = fires[i];
+    f.t -= dt; f.tick -= dt;
+    if (Math.random() < dt * 30) { const a = Math.random() * TAU, d = Math.sqrt(Math.random()) * f.r; emit('fire', f.x + Math.cos(a) * d, f.y + Math.sin(a) * d * 0.9, 0, -rand(30, 80), 0.5, rand(7, 12), -6, 0.5); }
+    if (f.tick <= 0) {
+      f.tick = 0.3;
+      for (const e of G.enemies) if (!e.dead && Math.hypot(e.x - f.x, e.y - f.y) < f.r + e.r) damageEnemy(e, f.dmg, { spell: 'hellfire', tick: true });
+    }
+    if (f.t <= 0) fires.splice(i, 1);
   }
   if (p.cast && p.cast.id === 'hellfire' && Math.random() < dt * 40) {
     emit('ember', p.x + rand(-16, 16), p.y - 70, rand(-30, 30), -rand(80, 200), 0.5, rand(4, 8), 0, 1);
@@ -278,6 +298,10 @@ export function drawSpellGround(ctx) {
     ctx.beginPath(); ctx.ellipse(r.x, r.y, r.r, r.r * 0.94, 0, 0, TAU); ctx.stroke();
     ctx.fillStyle = `rgba(140,210,255,${0.12 * (1 - k)})`;
     ctx.fill();
+  }
+  for (const f of fires) {
+    ctx.fillStyle = `rgba(255,90,20,${0.22 * Math.min(1, f.t)})`;
+    ctx.beginPath(); ctx.ellipse(f.x, f.y, f.r, f.r * 0.9, 0, 0, TAU); ctx.fill();
   }
   for (const m of meteors) {
     const ft = m.t - m.delay;

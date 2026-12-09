@@ -3,7 +3,7 @@
 import { G, toast, addText } from '../engine/state.js';
 import { randInt } from '../engine/utils.js';
 import { burst, drawGlow } from '../engine/particles.js';
-import { spawnDrop } from '../loot/drops.js';
+import { spawnDrop, dropItem, randomRune } from '../loot/drops.js';
 import { generateItem } from '../loot/items.js';
 import { questEvent } from '../quests/quests.js';
 import { saveGame } from '../save/save.js';
@@ -30,16 +30,18 @@ export function openChest(c) {
     spawnDrop('potion', c.x, c.y);
     spawnDrop('manapotion', c.x, c.y);
     spawnDrop('item', c.x, c.y, generateItem(L, Math.random() < 0.3 ? 'rare' : 'magic'));
+    if (Math.random() < 0.25) spawnDrop('rune', c.x, c.y, randomRune(L));
   } else {
     gold(8, 20, 40);
     spawnDrop('potion', c.x, c.y); spawnDrop('potion', c.x, c.y); spawnDrop('manapotion', c.x, c.y);
-    spawnDrop('item', c.x, c.y, generateItem(L + 1, 'rare'));
+    dropItem(c.x, c.y, generateItem(L + 1, Math.random() < 0.3 ? 'legendary' : 'rare'));
+    spawnDrop('rune', c.x, c.y, randomRune(L));
     spawnDrop('item', c.x, c.y, generateItem(L, 'magic'));
   }
   if (c.special === 'hammer') {
     G.flags.hammer = true;
     addText(c.x, c.y - 50, 'Kovácskalapács', '#ffd84a', 15, true);
-    toast('Megtaláltad Gábor elveszett kovácskalapácsát!', 3);
+    toast('Megtaláltad Alamahn elveszett kovácskalapácsát!', 3);
   }
   burst('gold', c.x, c.y - 16, c.type === 'rune' ? 30 : 16, 200, 0.8, 6, 0, 2, 200);
   burst('dust', c.x, c.y - 8, 8, 60, 0.6, 10, 12, 2);

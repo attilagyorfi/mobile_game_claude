@@ -10,15 +10,21 @@ import { NPCS, dialogFor } from '../npcs/npcs.js';
 import { PETS, PET_IDS, PET_MIN_LEVEL, MAX_UP, MAX_PSKILL, petXpFor, petStats, statCost, buyPet, setActivePet, upgradeStat, upgradeSkill } from '../pet/pet.js';
 import { STORY } from '../story/story.js';
 import { SPELLS, SPELL_IDS, MAX_SKILL, spellLines } from '../spells/spells.js';
-import { SLOTS, SLOT_NAMES, RARITY, BAG_MAX, describeAffix, sellValue } from '../loot/items.js';
+import { SLOTS, SLOT_NAMES, RARITY, BAG_MAX, MAX_UPGRADE, describeAffix, affixLabel, itemName, sellValue, generateItem } from '../loot/items.js';
+import { dropItem } from '../loot/drops.js';
+import { LEGENDARIES } from '../legendaries/legendaries.js';
+import { bagFull, findItem, equipFromBag, unequip, discard, compareItems } from '../inventory/inventory.js';
+import { RUNES, runeName, salvageYield, salvage, upgradeCost, canUpgrade, upgradeItem, canSocket, socketCost, ownedRunes, socketRune, sellAllCommon } from '../crafting/crafting.js';
 import { saveGame, hasSave } from '../save/save.js';
-import { initAudio, sfx, setMuted } from '../audio/audio.js';
+import { initAudio, sfx, setMuted, setAmbientOn } from '../audio/audio.js';
 
 let overlay, panel, topbar;
 let current = null;
 let H = {};
 let sel = null; // selected item: { where: 'bag' | 'equip', key }
 let confirmNew = false;
+let confirmDrop = null; // bag item id awaiting a second tap on 'Eldobás'
+let shopTab = 'trade'; // 'trade' | 'forge' | 'runes'
 let note = '';
 let openedAt = 0;
 let fromCanvas = false; // menu opened by a canvas tap (interaction button)
@@ -55,7 +61,8 @@ export function openMenu(id, arg) {
   if (id === 'pet' && !G.pet.active) return;
   if (!current) { openedAt = performance.now(); fromCanvas = id === 'dialog'; }
   current = id;
-  sel = null; confirmNew = false; note = '';
+  sel = null; confirmNew = false; confirmDrop = null; note = '';
+  if (id === 'shop') shopTab = 'trade';
   dlg = id === 'dialog' ? { npc: arg, node: dialogFor(arg) } : null;
   story = id === 'story' ? { id: arg, page: 0 } : null;
   G.mode = id === 'title' ? 'title' : id === 'death' ? 'dead' : 'menu';
@@ -75,13 +82,6 @@ export function closeMenu() {
   resetInput();
   saveGame();
   refreshTopbar();
-}
-
-function toggleMute() {
-  G.settings.muted = !G.settings.muted;
-  setMuted(G.settings.muted);
-  refreshTopbar();
-  if (current) render();
 }
 
 /** Pulse the buttons when there are points to spend. */
@@ -168,59 +168,84 @@ function tplSpells() {
   </div>`;
 }
 
+const SLOT_ABBR = { ring: 'Gy', amulet: 'Am', cloak: 'Kö', wand: 'Pá' };
+const MATS = () => `Rúnapor: <b>${G.player.mats.dust}</b> · Sötét Érc: <b>${G.player.mats.ore}</b>`;
+
 function itemHtml(it) {
   if (!it) return '';
-  return `<b style="color:${RARITY[it.rarity].color}">${esc(it.name)}</b>
-    <small>${RARITY[it.rarity].name} ${SLOT_NAMES[it.slot].toLowerCase()} · ${it.ilvl}. tárgyszint</small>
-    <ul>${it.affixes.map((a) => `<li>${describeAffix(a)}</li>`).join('')}</ul>`;
+  const leg = it.leg && LEGENDARIES[it.leg];
+  return `<b style="color:${RARITY[it.rarity].color}">${esc(itemName(it))}</b>
+    <small>${RARITY[it.rarity].name} ${SLOT_NAMES[it.slot].toLowerCase()} · ${it.ilvl}. tárgyszint${it.up ? ` · +${it.up} fejlesztés` : ''}</small>
+    <ul>${it.affixes.map((a) => `<li>${describeAffix(a, it)}</li>`).join('')}
+    ${it.rune ? `<li style="color:${RUNES[it.rune.k].color}">◆ ${runeName(it.rune)}: ${RUNES[it.rune.k].desc(it.rune.lv)}</li>` : canSocket(it) ? '<li class="muted">◇ Üres rúnafoglalat</li>' : ''}
+    </ul>
+    ${leg ? `<p class="legfx">★ ${leg.desc}</p>` : ''}`;
+}
+
+/** Green "+" / red "−" lines for swapping the worn item for this one. */
+function compareHtml(next, cur) {
+  const rows = compareItems(next, cur);
+  if (!rows.length) return '<li class="muted">Azonos értékek</li>';
+  return rows.map((r) => `<li class="${r.d > 0 ? 'up' : 'down'}">${r.d > 0 ? '+' : '−'}${affixLabel(r.k, Math.abs(r.d))}</li>`).join('');
+}
+
+/** One square of the bag grid. */
+function cellHtml(it, on, act = 'pick') {
+  return `<button class="cell ${on ? 'sel' : ''}" data-act="${act}" data-where="bag" data-key="${it.id}" style="--c:${RARITY[it.rarity].color}" aria-label="${esc(itemName(it))}">
+    <span>${SLOT_ABBR[it.slot]}</span>${it.up ? `<i class="up">+${it.up}</i>` : ''}${it.rune ? `<i class="rn" style="background:${RUNES[it.rune.k].color}"></i>` : ''}${it.leg ? '<i class="st">★</i>' : ''}
+  </button>`;
+}
+
+function bagGrid(act) {
+  const p = G.player;
+  let h = '';
+  for (let i = 0; i < BAG_MAX; i++) {
+    const it = p.bag[i];
+    h += it ? cellHtml(it, sel && sel.where === 'bag' && sel.key === it.id, act) : '<span class="cell empty"></span>';
+  }
+  return `<div class="grid">${h}</div>`;
 }
 
 function tplEquip() {
-  const p = G.player;
+  const p = G.player, d = p.d;
   const slots = SLOTS.map((s) => {
     const it = p.equip[s];
     const on = sel && sel.where === 'equip' && sel.key === s;
     return `<button class="slot ${on ? 'sel' : ''} ${it ? '' : 'empty'}" data-act="pick" data-where="equip" data-key="${s}" ${it ? '' : 'disabled'}>
       <small>${SLOT_NAMES[s]}</small>
-      <span style="color:${it ? RARITY[it.rarity].color : 'inherit'}">${it ? esc(it.name) : 'üres'}</span>
+      <span style="color:${it ? RARITY[it.rarity].color : 'inherit'}">${it ? esc(itemName(it)) : 'üres'}</span>
     </button>`;
   }).join('');
-  const bag = p.bag.map((it) => {
-    const on = sel && sel.where === 'bag' && sel.key === it.id;
-    return `<button class="bagitem ${on ? 'sel' : ''}" data-act="pick" data-where="bag" data-key="${it.id}" style="--c:${RARITY[it.rarity].color}">
-      <small>${SLOT_NAMES[it.slot]}</small><span>${esc(it.name)}</span>
-    </button>`;
-  }).join('') || '<p class="muted">A táska üres. A szörnyek ereklyéket ejthetnek el.</p>';
 
-  let detail = '<p class="muted">Válassz ki egy tárgyat a részletekhez.</p>';
-  if (sel) {
-    const it = sel.where === 'equip' ? p.equip[sel.key] : p.bag.find((b) => b.id === sel.key);
-    if (it) {
-      if (sel.where === 'bag') {
-        const cur = p.equip[it.slot];
-        detail = `<div class="item">${itemHtml(it)}</div>
-          ${cur ? `<div class="item cmp"><small class="cap">Most viselt</small>${itemHtml(cur)}</div>` : ''}
-          <div class="actions"><button data-act="equip" data-key="${it.id}">Felvesz</button><button class="ghost" data-act="sell" data-key="${it.id}">Elad (${sellValue(it)} arany)</button></div>`;
-      } else {
-        detail = `<div class="item">${itemHtml(it)}</div>
-          <div class="actions"><button data-act="unequip" data-key="${sel.key}" ${p.bag.length >= BAG_MAX ? 'disabled' : ''}>Levesz</button></div>`;
-      }
+  let detail = '<p class="muted">Koppints egy tárgyra: összehasonlítjuk azzal, amit éppen viselsz.</p>';
+  const it = sel && findItem(sel.where, sel.key);
+  if (it) {
+    if (sel.where === 'bag') {
+      const cur = p.equip[it.slot];
+      detail = `<div class="item">${itemHtml(it)}</div>
+        <div class="item cmp"><small class="cap">${cur ? `Csere erről: ${esc(itemName(cur))}` : 'Üres helyre kerül'}</small><ul class="diff">${compareHtml(it, cur)}</ul></div>
+        <div class="actions"><button data-act="equip" data-key="${it.id}">Felszerelés</button><button class="ghost danger" data-act="discard" data-key="${it.id}">${confirmDrop === it.id ? 'Biztosan eldobod?' : 'Eldobás'}</button></div>`;
+    } else {
+      detail = `<div class="item">${itemHtml(it)}</div>
+        <div class="actions"><button data-act="unequip" data-key="${sel.key}" ${bagFull() ? 'disabled' : ''}>Levesz</button></div>`;
     }
   }
-  const canBuy = p.gold >= POTION_PRICE && p.potions < MAX_POTIONS;
+  const li = (a, b) => `<li><span>${a}</span><b>${b}</b></li>`;
   return `${head('Felszerelés')}
   <div class="pbody scroll two">
     <div>
       <div class="slots">${slots}</div>
-      <p class="cap">Táska (${p.bag.length} / ${BAG_MAX})</p>
-      <div class="bag">${bag}</div>
+      <ul class="derived compact">
+        ${li('Max HP', d.maxHp)}${li('Max Mana', d.maxMana)}
+        ${li('Varázssebzés', '+' + Math.round((d.spellMult - 1) * 100) + '%')}${li('Kritikus esély', Math.round(d.crit * 100) + '%')}
+        ${li('Sebzéscsökkentés', Math.round(d.dr * 100) + '%')}${li('Sebesség', Math.round(d.speed))}
+      </ul>
+      <div class="purse"><span>Arany: <b>${p.gold}</b></span><span>${MATS()}</span><span>Italok: <b>${p.potions}</b> élet · <b>${p.manaPotions}</b> mana</span></div>
     </div>
     <div>
+      <p class="cap">Táska (${p.bag.length} / ${BAG_MAX})</p>
+      ${bagGrid('pick')}
       <div class="detail">${detail}</div>
-      <div class="purse">
-        <span>Arany: <b>${p.gold}</b></span><span>Életerő ital: <b>${p.potions} / ${MAX_POTIONS}</b></span><span>Mana ital: <b>${p.manaPotions} / ${MAX_POTIONS}</b></span>
-        <button data-act="buy" ${canBuy ? '' : 'disabled'}>Életerő ital vásárlása (${POTION_PRICE} arany)</button>
-      </div>
     </div>
   </div>`;
 }
@@ -240,10 +265,13 @@ function tplPause() {
     <div class="menu">
       <button data-act="close">Folytatás</button>
       <button data-act="save">Játék mentése</button>
-      <button data-act="mute">Hang: ${G.settings.muted ? 'kikapcsolva' : 'bekapcsolva'}</button>
+      <button data-act="ambient">Háttérhang: ${G.settings.ambient ? 'bekapcsolva' : 'kikapcsolva'}</button>
+      <button data-act="sfxtoggle">Hangeffektek: ${G.settings.sfx ? 'bekapcsolva' : 'kikapcsolva'}</button>
       <button data-act="fullscreen">Teljes képernyő</button>
       <button class="ghost" data-act="debug">Tesztmód: ${G.settings.debug ? 'bekapcsolva' : 'kikapcsolva'}</button>
-      ${G.settings.debug ? '<button data-act="cheat">+1000 Arany &amp; +1 Szint</button>' : ''}
+      ${G.settings.debug ? `<button data-act="cheat">+1000 Arany &amp; +1 Szint</button>
+      <button data-act="cheatleg">Legendás tárgy dobása</button>
+      <button data-act="cheatmats">+50 Rúnapor &amp; Érc</button>` : ''}
       <button class="ghost" data-act="title">Vissza a főmenübe</button>
     </div>
     <p class="note">${note || 'A játék automatikusan is ment: szintlépéskor, küldetéseknél, ládanyitáskor és menük bezárásakor.'}</p>
@@ -386,26 +414,102 @@ function tplDialog() {
   </div>`;
 }
 
-function tplShop() {
+/** Every item the smith can work on: worn pieces first, then the bag. */
+function forgeList(filter) {
+  const p = G.player, out = [];
+  for (const s of SLOTS) if (p.equip[s] && (!filter || filter(p.equip[s]))) out.push({ it: p.equip[s], where: 'equip', key: s });
+  for (const it of p.bag) if (!filter || filter(it)) out.push({ it, where: 'bag', key: it.id });
+  return out;
+}
+
+function forgeItems(filter, empty) {
+  return forgeList(filter).map(({ it, where, key }) => {
+    const on = sel && sel.where === where && sel.key === key;
+    return `<button class="bagitem ${on ? 'sel' : ''}" data-act="pick" data-where="${where}" data-key="${key}" style="--c:${RARITY[it.rarity].color}">
+      <small>${SLOT_NAMES[it.slot]}${where === 'equip' ? ' · viselt' : ''}${it.rune ? ' · ◆' : ''}</small><span>${esc(itemName(it))}</span>
+    </button>`;
+  }).join('') || `<p class="muted">${empty}</p>`;
+}
+
+function shopTrade() {
   const p = G.player;
   const bag = p.bag.map((it) => `<button class="bagitem" data-act="sell" data-key="${it.id}" style="--c:${RARITY[it.rarity].color}">
-      <small>${SLOT_NAMES[it.slot]} · elad: ${sellValue(it)} arany</small><span>${esc(it.name)}</span>
+      <small>${SLOT_NAMES[it.slot]} · elad: ${sellValue(it)} arany</small><span>${esc(itemName(it))}</span>
     </button>`).join('') || '<p class="muted">Nincs eladható tárgy a táskádban.</p>';
-  return `${head('Kovács Gábor műhelye')}
-  <div class="pbody scroll two">
-    <div>
-      <p class="points has">Aranyad: <b>${p.gold}</b></p>
+  const commons = p.bag.filter((it) => it.rarity === 'common');
+  const cg = commons.reduce((a, it) => a + sellValue(it), 0);
+  return `<div>
       <div class="row"><div class="rinfo"><b>Életerő ital</b><span class="val">${p.potions} / ${MAX_POTIONS}</span><small>Visszaadja az életerőd 45%-át.</small></div>
         <button data-act="buy" ${p.gold >= POTION_PRICE && p.potions < MAX_POTIONS ? '' : 'disabled'}>${POTION_PRICE} arany</button></div>
       <div class="row"><div class="rinfo"><b>Mana ital</b><span class="val">${p.manaPotions} / ${MAX_POTIONS}</span><small>Visszaadja a manád 60%-át.</small></div>
         <button data-act="buymana" ${p.gold >= MANA_POTION_PRICE && p.manaPotions < MAX_POTIONS ? '' : 'disabled'}>${MANA_POTION_PRICE} arany</button></div>
-      <p class="note left">„Jó vasat adok jó aranyért. A felesleges csecsebecséidet is megveszem.”</p>
+      <button class="wide" data-act="sellcommon" ${commons.length ? '' : 'disabled'}>Minden közönséges (fehér) tárgy eladása${commons.length ? ` (${commons.length} db · ${cg} arany)` : ''}</button>
+      <p class="note left">${note || '„Jó vasat adok jó aranyért. A felesleges csecsebecséidet is megveszem.”'}</p>
     </div>
     <div>
       <p class="cap">Eladás – koppints a tárgyra (${p.bag.length} / ${BAG_MAX})</p>
       <div class="bag">${bag}</div>
+    </div>`;
+}
+
+function shopForge() {
+  const p = G.player;
+  const it = sel && findItem(sel.where, sel.key);
+  let detail = '<p class="muted">Válassz tárgyat a fejlesztéshez vagy a szétbontáshoz.</p>';
+  if (it) {
+    const maxed = (it.up || 0) >= MAX_UPGRADE, c = upgradeCost(it), y = salvageYield(it);
+    const need = (have, n, label) => `<span class="${have >= n ? '' : 'lack'}">${n} ${label}</span>`;
+    detail = `<div class="item">${itemHtml(it)}</div>
+      ${maxed ? '<p class="note left">Ez a tárgy elérte a legmagasabb (+5) fejlesztést.</p>' : `<p class="cost">+${(it.up || 0) + 1} ára: ${need(p.gold, c.gold, 'arany')} · ${need(p.mats.dust, c.dust, 'Rúnapor')}${c.ore ? ` · ${need(p.mats.ore, c.ore, 'Sötét Érc')}` : ''} <small>(minden érték +10%)</small></p>`}
+      <div class="actions">
+        <button data-act="upgrade" ${canUpgrade(it) ? '' : 'disabled'}>${maxed ? 'Maximális' : `Fejlesztés +${(it.up || 0) + 1}`}</button>
+        ${sel.where === 'bag' ? `<button class="ghost danger" data-act="salvage" data-key="${it.id}">Szétbontás (+${y.dust} por${y.ore ? `, +${y.ore} érc` : ''})</button>` : ''}
+      </div>`;
+  }
+  return `<div>
+      <p class="cap">Tárgyaid</p>
+      <div class="bag">${forgeItems(null, 'Nincs egyetlen tárgyad sem.')}</div>
     </div>
-  </div>`;
+    <div>
+      <div class="detail">${detail}</div>
+      <p class="note left">${note || 'A szétbontott tárgyból Rúnapor és Sötét Érc lesz; a beleillesztett rúnát visszakapod. Viselt tárgyat nem lehet szétbontani.'}</p>
+    </div>`;
+}
+
+function shopRunes() {
+  const p = G.player;
+  const it = sel && findItem(sel.where, sel.key);
+  const runes = ownedRunes();
+  let detail = '<p class="muted">Válassz egy Ritka vagy Legendás tárgyat a rúna beillesztéséhez.</p>';
+  if (it && canSocket(it)) {
+    const list = runes.map((r) => `<div class="row">
+        <div class="rinfo"><b style="color:${RUNES[r.k].color}">${runeName(r)}</b><span class="val">${r.n} db</span><small>${RUNES[r.k].desc(r.lv)}</small></div>
+        <button data-act="socket" data-k="${r.k}" data-lv="${r.lv}" ${p.gold >= socketCost(r.lv) ? '' : 'disabled'}>${socketCost(r.lv)} arany</button>
+      </div>`).join('') || '<p class="muted">Nincs rúnaköved. Elit szörnyek, főellenségek és rúnás ládák rejtik őket.</p>';
+    detail = `<div class="item">${itemHtml(it)}</div>
+      ${it.rune ? '<p class="note left">Az új rúna felülírja a régit – a régi rúna elvész.</p>' : ''}
+      ${list}`;
+  }
+  const own = runes.map((r) => `<li><span style="color:${RUNES[r.k].color}">◆ ${runeName(r)}</span><b>${r.n} db</b></li>`).join('');
+  return `<div>
+      <p class="cap">Ritka és Legendás tárgyaid</p>
+      <div class="bag">${forgeItems(canSocket, 'Rúnát csak Ritka (sárga) vagy Legendás (narancs) tárgyba lehet illeszteni.')}</div>
+      ${own ? `<p class="cap">Rúnaköveid</p><ul class="derived compact">${own}</ul>` : ''}
+    </div>
+    <div>
+      <div class="detail">${detail}</div>
+      ${note ? `<p class="note left">${note}</p>` : ''}
+    </div>`;
+}
+
+function tplShop() {
+  const p = G.player;
+  const tab = (id, label) => `<button class="${shopTab === id ? 'on' : ''}" data-act="shoptab" data-id="${id}">${label}</button>`;
+  const body = shopTab === 'forge' ? shopForge() : shopTab === 'runes' ? shopRunes() : shopTrade();
+  return `${head('Alamahn műhelye')}
+  <div class="tabs">${tab('trade', 'Kereskedés')}${tab('forge', 'Bontás és Kovácsolás')}${tab('runes', 'Rúnakövek')}
+    <span class="res">Arany: <b>${p.gold}</b> · ${MATS()}</span></div>
+  <div class="pbody scroll two">${body}</div>`;
 }
 
 function tplStory() {
@@ -456,27 +560,46 @@ function onClick(e) {
     }
     case 'pick':
       sel = { where: b.dataset.where, key: b.dataset.key };
+      confirmDrop = null; note = '';
       break;
     case 'equip': {
-      const i = p.bag.findIndex((it) => it.id === b.dataset.key);
-      if (i >= 0) {
-        const it = p.bag[i], old = p.equip[it.slot];
-        p.equip[it.slot] = it;
-        if (old) p.bag[i] = old; else p.bag.splice(i, 1);
-        recalc(p);
-        sel = { where: 'equip', key: it.slot };
-        sfx('item');
-      }
+      const it = equipFromBag(b.dataset.key);
+      if (it) { sel = { where: 'equip', key: it.slot }; sfx('item'); }
       break;
     }
     case 'unequip': {
-      const it = p.equip[b.dataset.key];
-      if (it && p.bag.length < BAG_MAX) { p.bag.push(it); p.equip[b.dataset.key] = null; recalc(p); sel = { where: 'bag', key: it.id }; }
+      const it = unequip(b.dataset.key);
+      if (it) sel = { where: 'bag', key: it.id };
       break;
     }
+    case 'discard':
+      if (confirmDrop !== b.dataset.key) { confirmDrop = b.dataset.key; break; }
+      discard(b.dataset.key); confirmDrop = null; sel = null;
+      break;
     case 'sell': {
       const i = p.bag.findIndex((it) => it.id === b.dataset.key);
       if (i >= 0) { p.gold += sellValue(p.bag[i]); p.bag.splice(i, 1); sel = null; sfx('gold'); }
+      break;
+    }
+    case 'sellcommon': {
+      const g = sellAllCommon();
+      if (g > 0) { note = `Eladva: +${g} arany.`; sfx('gold'); }
+      break;
+    }
+    case 'shoptab': shopTab = b.dataset.id; sel = null; note = ''; break;
+    case 'upgrade': {
+      const it = sel && findItem(sel.where, sel.key);
+      if (it && upgradeItem(it)) { note = `${itemName(it)} – a fejlesztés sikerült.`; sfx('forge'); }
+      break;
+    }
+    case 'salvage': {
+      const y = salvage(b.dataset.key);
+      if (y) { note = `Szétbontva: +${y.dust} Rúnapor${y.ore ? `, +${y.ore} Sötét Érc` : ''}.`; sel = null; sfx('forge'); }
+      break;
+    }
+    case 'socket': {
+      const it = sel && findItem(sel.where, sel.key);
+      if (it && socketRune(it, b.dataset.k, +b.dataset.lv)) { note = `${runeName(it.rune)} beillesztve.`; sfx('rune'); }
       break;
     }
     case 'buy':
@@ -513,7 +636,16 @@ function onClick(e) {
     case 'save':
       note = saveGame() ? 'A játék elmentve.' : 'A mentés nem sikerült: a böngésző tárhelye nem érhető el.';
       break;
-    case 'mute': toggleMute(); return;
+    case 'cheatleg':
+      dropItem(p.x + 46, p.y + 10, generateItem(Math.max(1, p.level), 'legendary'));
+      closeMenu();
+      return;
+    case 'cheatmats':
+      p.mats.dust += 50; p.mats.ore += 50;
+      note = `Tesztmód: +50 Rúnapor és +50 Sötét Érc (összesen ${p.mats.dust} / ${p.mats.ore}).`;
+      break;
+    case 'ambient': G.settings.ambient = !G.settings.ambient; setAmbientOn(G.settings.ambient); break;
+    case 'sfxtoggle': G.settings.sfx = !G.settings.sfx; setMuted(!G.settings.sfx); break;
     case 'fullscreen': {
       const el = document.documentElement;
       try {

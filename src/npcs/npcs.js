@@ -31,7 +31,7 @@ export const NPCS = {
     ],
   },
   kovacs: {
-    name: 'Kovács Gábor', title: 'a tábor kovácsa', color: '#ffb070',
+    name: 'Alamahn', title: 'a Kovács', color: '#ffb070',
     greet: ['Hé, négykezű! Ha ital kell vagy eladnál valamit, jó helyen jársz. A vas türelmes, de a démon nem az.'],
     lore: [
       { label: 'Hogy kerültél a táborba?', text: [

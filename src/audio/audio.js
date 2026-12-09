@@ -4,10 +4,15 @@ let master = null;
 let noiseBuf = null;
 let fire = null;
 let wind = null;
-let muted = false;
+let muted = false; // sound effects off
+let sfxBus = null, ambBus = null, caveBus = null;
+let ambientOn = true;
+let ambience = 'none'; // 'surface' | 'cave' | 'none'
+let drone = null, caveDrone = null;
+let gustT = 0, dripT = 2;
 const last = {};
 
-function loopNoise(type, freq, q) {
+function loopNoise(type, freq, q, dest) {
   const src = ac.createBufferSource();
   src.buffer = noiseBuf;
   src.loop = true;
@@ -19,7 +24,7 @@ function loopNoise(type, freq, q) {
   g.gain.value = 0;
   src.connect(f);
   f.connect(g);
-  g.connect(master);
+  g.connect(dest || sfxBus);
   src.start();
   return { src, f, g };
 }
@@ -35,17 +40,56 @@ export function initAudio() {
     if (!AC) return;
     ac = new AC();
     master = ac.createGain();
-    master.gain.value = muted ? 0 : 0.6;
+    master.gain.value = 0.6;
     master.connect(ac.destination);
+    sfxBus = ac.createGain(); sfxBus.gain.value = muted ? 0 : 1; sfxBus.connect(master);
+    ambBus = ac.createGain(); ambBus.gain.value = ambientOn ? 1 : 0; ambBus.connect(master);
+    // cave ambience runs through a feedback delay for a hollow, echoing space
+    caveBus = ac.createGain(); caveBus.connect(ambBus);
+    const delay = ac.createDelay(1); delay.delayTime.value = 0.31;
+    const fb = ac.createGain(); fb.gain.value = 0.45;
+    caveBus.connect(delay); delay.connect(fb); fb.connect(delay); delay.connect(ambBus);
     noiseBuf = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate);
     const d = noiseBuf.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     fire = loopNoise('bandpass', 850, 0.7);
-    wind = loopNoise('lowpass', 240, 0.4);
-    wind.g.gain.value = 0.06;
+    wind = loopNoise('bandpass', 320, 0.6, ambBus);
+    drone = makeDrone([55, 55.6, 82.4], 190, ambBus);
+    caveDrone = makeDrone([41.2, 41.5, 61.7], 130, caveBus);
+    applyAmbience();
   } catch (e) {
     ac = null;
   }
+}
+
+/** A soft chord of detuned saws behind a low-pass: the gothic drone. */
+function makeDrone(freqs, cutoff, dest) {
+  const g = ac.createGain(); g.gain.value = 0;
+  const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = cutoff;
+  f.connect(g); g.connect(dest);
+  for (const fr of freqs) { const o = ac.createOscillator(); o.type = 'sawtooth'; o.frequency.value = fr; o.connect(f); o.start(); }
+  return { g, f };
+}
+
+function applyAmbience() {
+  if (!ac) return;
+  const t = ac.currentTime;
+  drone.g.gain.setTargetAtTime(ambience === 'surface' ? 0.05 : 0, t, 0.8);
+  caveDrone.g.gain.setTargetAtTime(ambience === 'cave' ? 0.07 : 0, t, 0.8);
+  wind.g.gain.setTargetAtTime(ambience === 'surface' ? 0.1 : ambience === 'cave' ? 0.025 : 0, t, 0.8);
+  wind.f.frequency.setTargetAtTime(ambience === 'cave' ? 140 : 320, t, 0.8);
+}
+
+/** Switch the background atmosphere: 'surface', 'cave' or 'none'. */
+export function setAmbience(kind) {
+  if (ambience === kind) return;
+  ambience = kind;
+  applyAmbience();
+}
+
+export function setAmbientOn(on) {
+  ambientOn = !!on;
+  if (ambBus) ambBus.gain.setTargetAtTime(ambientOn ? 1 : 0, ac.currentTime, 0.05);
 }
 
 function tone(freq, dur, type = 'sine', vol = 0.2, slideTo = 0, delay = 0) {
@@ -59,7 +103,7 @@ function tone(freq, dur, type = 'sine', vol = 0.2, slideTo = 0, delay = 0) {
   g.gain.linearRampToValueAtTime(vol, t + 0.008);
   g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
   o.connect(g);
-  g.connect(master);
+  g.connect(sfxBus);
   o.start(t);
   o.stop(t + dur + 0.03);
 }
@@ -78,7 +122,7 @@ function noise(dur, vol, type = 'lowpass', f0 = 1000, f1 = 0, delay = 0) {
   g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
   src.connect(f);
   f.connect(g);
-  g.connect(master);
+  g.connect(sfxBus);
   src.start(t, Math.random() * 1.5);
   src.stop(t + dur + 0.03);
 }
@@ -113,6 +157,10 @@ export function sfx(name) {
     case 'rift': tone(900, 0.8, 'sawtooth', 0.12, 60); noise(0.8, 0.3, 'bandpass', 2400, 200); break;
     case 'portal': tone(220, 0.7, 'sine', 0.2, 660); noise(0.6, 0.12, 'highpass', 1500, 5000); break;
     case 'petHit': noise(0.05, 0.12, 'bandpass', 900, 400); break;
+    case 'combo': tone(180, 0.35, 'sawtooth', 0.16, 720); tone(1320, 0.2, 'triangle', 0.14, 660, 0.03); noise(0.3, 0.3, 'bandpass', 1800, 300); break;
+    case 'legend': [784, 988, 1175, 1568, 1976].forEach((f, i) => { tone(f, 0.7, 'sine', 0.15, 0, i * 0.08); tone(f * 2, 0.5, 'triangle', 0.05, 0, i * 0.08); }); break;
+    case 'forge': noise(0.08, 0.35, 'bandpass', 2600, 900); tone(1900, 0.3, 'triangle', 0.12, 1500); tone(950, 0.25, 'square', 0.04, 0, 0.02); break;
+    case 'rune': tone(660, 0.25, 'sine', 0.14, 990); tone(1320, 0.3, 'triangle', 0.08, 0, 0.1); break;
     case 'click': tone(700, 0.04, 'square', 0.05); break;
     case 'deny': tone(180, 0.1, 'square', 0.07, 120); break;
     case 'wave': tone(110, 0.7, 'sawtooth', 0.1, 82); tone(165, 0.7, 'sawtooth', 0.07, 123); break;
@@ -127,6 +175,27 @@ export function sfx(name) {
 /** Called every frame: drives the crackling fire loop of the Flame spell. */
 export function updateAudio(dt, flameOn) {
   if (!ac) return;
+  if (ambientOn && ambience === 'surface') {
+    // slow random gusts sweep the wind filter
+    gustT -= dt;
+    if (gustT <= 0) {
+      gustT = 2.5 + Math.random() * 4;
+      const t = ac.currentTime;
+      wind.f.frequency.setTargetAtTime(220 + Math.random() * 520, t, 1.2);
+      wind.g.gain.setTargetAtTime(0.06 + Math.random() * 0.1, t, 1.2);
+    }
+  } else if (ambientOn && ambience === 'cave') {
+    // distant drips echoing through the delay line
+    dripT -= dt;
+    if (dripT <= 0) {
+      dripT = 1.5 + Math.random() * 5;
+      const t = ac.currentTime, o = ac.createOscillator(), g = ac.createGain();
+      const f = 900 + Math.random() * 900;
+      o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f * 0.6, t + 0.09);
+      g.gain.setValueAtTime(0.05, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.12);
+      o.connect(g); g.connect(caveBus); o.start(t); o.stop(t + 0.15);
+    }
+  }
   const target = flameOn && !muted ? 0.14 + Math.random() * 0.16 : 0;
   fire.g.gain.setTargetAtTime(target, ac.currentTime, 0.05);
   if (flameOn && !muted && Math.random() < dt * 16) noise(0.03, 0.1 + Math.random() * 0.1, 'highpass', 2200 + Math.random() * 2500);
@@ -134,7 +203,7 @@ export function updateAudio(dt, flameOn) {
 
 export function setMuted(m) {
   muted = !!m;
-  if (master) master.gain.setTargetAtTime(muted ? 0 : 0.6, ac.currentTime, 0.02);
+  if (sfxBus) sfxBus.gain.setTargetAtTime(muted ? 0 : 1, ac.currentTime, 0.02);
 }
 
 export function isMuted() {

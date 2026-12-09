@@ -20,7 +20,9 @@ import { questEvent } from '../quests/quests.js';
 import { drawHUD } from '../ui/hud.js';
 import { initMenus, openMenu, closeMenu, refreshTopbar, currentMenu } from '../ui/menus.js';
 import { saveGame, loadGame, clearSave } from '../save/save.js';
-import { updateAudio, setMuted, sfx } from '../audio/audio.js';
+import { updateAudio, setMuted, setAmbientOn, setAmbience, sfx } from '../audio/audio.js';
+import { updateHazards, drawHazards, clearHazards } from '../elites/elites.js';
+import { drawComboFx } from '../combos/combos.js';
 
 let canvas, ctx, stage;
 let last = 0;
@@ -66,14 +68,14 @@ function clampCamera() {
 function startGame(saved) {
   G.texts.length = 0;
   G.boss = null; G.banner = null; G.toast = null; G.fade = null; G.interact = null; G.pendingStory = null;
-  clearParticles(); clearSpells();
+  clearParticles(); clearSpells(); clearHazards();
   G.quests = saved ? saved.quests : {};
   G.flags = saved ? saved.flags : {};
   G.chestsOpened = saved ? saved.chestsOpened : {};
   G.riftsClosed = saved ? saved.riftsClosed : {};
   G.pet = saved ? saved.pet : { active: null, owned: {}, auto: true };
   G.run = saved ? saved.run : { kills: 0, bossKills: 0, deaths: 0, elites: 0 };
-  if (saved) { G.settings.debug = saved.settings.debug; G.settings.trackerHidden = saved.settings.trackerHidden; }
+  if (saved) { G.settings.debug = saved.settings.debug; G.settings.trackerHidden = saved.settings.trackerHidden; applySound(saved.settings); }
   else { G.settings.debug = false; G.settings.trackerHidden = false; }
   for (const id in areas) {
     const a = areas[id];
@@ -94,6 +96,11 @@ function startGame(saved) {
   else if (saved && saved.migrated) banner('Üdv újra a pusztán', 'A régi mentésed betöltve – Aldrik a Menedéktáborban vár', 4.5);
 }
 
+function applySound(st) {
+  G.settings.sfx = st.sfx !== false; G.settings.ambient = st.ambient !== false;
+  setMuted(!G.settings.sfx); setAmbientOn(G.settings.ambient);
+}
+
 /** Fade out, switch area, fade in. */
 function travel(to, x, y) {
   if (G.fade) return;
@@ -103,7 +110,7 @@ function travel(to, x, y) {
 
 function switchArea(to, x, y) {
   const p = G.player;
-  clearSpells(); clearParticles();
+  clearSpells(); clearParticles(); clearHazards();
   G.texts.length = 0;
   setArea(to);
   if (world.kind === 'cave') { world.drops.length = 0; populateArea(); } // caves are repopulated on every visit
@@ -122,7 +129,7 @@ function respawn() {
   // everything that was hunting the hero walks home and recovers
   for (const e of G.enemies) if (e.mode === 'aggro') { e.mode = 'return'; e.returnT = 0; e.tele.length = 0; }
   G.boss = null; G.fade = null; G.zone = '';
-  clearSpells();
+  clearSpells(); clearHazards();
   respawnPlayer();
   petToPlayer();
   snapCamera();
@@ -148,7 +155,7 @@ export function initGame() {
   initInput(canvas);
 
   const saved = loadGame();
-  if (saved) { G.settings.muted = saved.muted; setMuted(G.settings.muted); }
+  if (saved) applySound(saved.settings);
   initFog(null);
   populateArea(); // living backdrop behind the title screen
   G.player = createPlayer(saved ? saved.player : null);
@@ -237,7 +244,10 @@ function update(dt) {
     if (m.x > 1.05) m.x = -0.05;
     if (m.y < -0.05) m.y = 1.05;
   }
+  setAmbience(G.mode === 'title' ? 'surface' : world.kind === 'cave' ? 'cave' : 'surface');
   if (G.mode === 'play') {
+    // hit-stop: a few frozen frames sell the weight of a combo
+    if (G.hitStop > 0) { G.hitStop -= dt; updateAudio(dt, G.player.flameOn); return; }
     G.time += dt;
     const f = G.fade;
     if (f) {
@@ -254,6 +264,7 @@ function update(dt) {
     updateSpells(dt);
     updateEnemies(dt);
     updateProjectiles(dt);
+    updateHazards(dt);
     updatePet(dt);
     updateDrops(dt);
     updateSpawns(dt);
@@ -332,6 +343,7 @@ function render() {
   drawGround(ctx, x0, y0, x1, y1);
   drawSpellGround(ctx);
   drawEnemyGround(ctx);
+  drawHazards(ctx);
 
   // --- world: y-sorted actors and props ---
   sortList.length = 0;
@@ -375,6 +387,7 @@ function render() {
   drawPetGlow(ctx);
   drawParticles(ctx, true);
   drawSpellAir(ctx);
+  drawComboFx(ctx, frameDt);
   if (p.levelFx > 0) {
     const k = 1 - p.levelFx / 1.6;
     ctx.strokeStyle = `rgba(255,220,120,${1 - k})`;
@@ -419,6 +432,7 @@ function render() {
   }
 }
 
+let frameDt = 0;
 function frame(t) {
   const raw = Math.max(0, (t - last) / 1000);
   const dt = Math.min(0.05, raw);
@@ -430,6 +444,7 @@ function frame(t) {
     if (perfN / perfT < 45 && maxDpr > 1 && G.view.dpr > 1) { maxDpr = Math.max(1, maxDpr - 0.5); resize(); }
     perfT = 0; perfN = 0;
   }
+  frameDt = dt;
   update(dt);
   render();
   requestAnimationFrame(frame);

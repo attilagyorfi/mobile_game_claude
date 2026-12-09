@@ -1,6 +1,8 @@
 // Derived character statistics: base attributes + equipment bonuses.
 import { clamp } from '../engine/utils.js';
 import { petAura } from '../pet/pet.js';
+import { affixValue } from '../loot/items.js';
+import { runeBonus } from '../crafting/crafting.js';
 
 export const STAT_KEYS = ['str', 'int', 'vit', 'dex'];
 export const STAT_INFO = {
@@ -18,7 +20,8 @@ export function recalc(p) {
   for (const slot in p.equip) {
     const it = p.equip[slot];
     if (!it) continue;
-    for (const a of it.affixes) if (a.k in bonus) bonus[a.k] += a.v;
+    for (const a of it.affixes) if (a.k in bonus) bonus[a.k] += affixValue(it, a);
+    if (it.rune) runeBonus(it.rune, bonus);
   }
   const t = {
     str: p.base.str + bonus.str,

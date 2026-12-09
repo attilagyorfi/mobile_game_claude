@@ -9,6 +9,7 @@ import { damageEnemy } from '../enemies/enemies.js';
 import { recalc } from '../player/stats.js';
 import { saveGame } from '../save/save.js';
 import { sfx } from '../audio/audio.js';
+import { hasLeg } from '../legendaries/legendaries.js';
 
 export const PET_IDS = ['wolf', 'owl', 'golem'];
 export const PET_MIN_LEVEL = 10;
@@ -155,6 +156,14 @@ export function damagePet(amount) {
   }
 }
 
+/** All companion damage goes through here (Beast Blood Pact legendary). */
+function petHit(e, dmg, o) {
+  const pact = hasLeg('pact');
+  const d = dmg * (pact ? 1.25 : 1);
+  damageEnemy(e, d, o);
+  if (pact) { const p = G.player; if (!p.dead) p.hp = Math.min(p.d.maxHp, p.hp + d * 0.1); }
+}
+
 const hostile = (o, p, range) => !o.dead && o.mode === 'aggro' && Math.hypot(o.x - p.x, o.y - p.y) < range;
 
 /** Fire the pet's active ability. Returns true when it was used. */
@@ -171,7 +180,7 @@ export function usePetActive(manual = false) {
     e.x = tg.x - 16; e.y = tg.y + 6;
     for (const o of G.enemies) {
       if (o.dead || Math.hypot(o.x - tg.x, o.y - tg.y) > 115 + o.r) continue;
-      damageEnemy(o, st.atk * (2.5 + 0.5 * l), { raw: true, knock: 120, angle: Math.atan2(o.y - tg.y, o.x - tg.x) });
+      petHit(o, st.atk * (2.5 + 0.5 * l), { raw: true, knock: 120, angle: Math.atan2(o.y - tg.y, o.x - tg.x) });
       if (!o.dead) { o.burnT = 3; o.burnDps = Math.max(o.burnDps, st.atk * 0.5); }
     }
     burst('fire', tg.x, tg.y - 10, 24, 280, 0.6, 13, 18, 3);
@@ -188,7 +197,7 @@ export function usePetActive(manual = false) {
     const list = G.enemies.filter((o) => !o.dead && o.mode === 'aggro' && Math.hypot(o.x - e.x, o.y - e.y) < R + o.r);
     if (!list.length || (!manual && list.length < 2 && !list[0].boss)) { if (manual && !list.length) toast('Nincs ellenfél a közelben'); return false; }
     for (const o of list) {
-      damageEnemy(o, st.atk * (1.5 + 0.4 * l), { raw: true, knock: 150, angle: Math.atan2(o.y - e.y, o.x - e.x) });
+      petHit(o, st.atk * (1.5 + 0.4 * l), { raw: true, knock: 150, angle: Math.atan2(o.y - e.y, o.x - e.x) });
       if (!o.dead) o.freezeT = (1 + 0.2 * l) * (o.boss ? 0.35 : 1);
     }
     for (let i = 0; i < 26; i++) { const a = (i / 26) * TAU; emit('dust', e.x + Math.cos(a) * 30, e.y + Math.sin(a) * 30, Math.cos(a) * R * 1.6, Math.sin(a) * R * 1.6, 0.6, 14, 18, 2.5); }
@@ -252,7 +261,7 @@ export function updatePet(dt) {
       if (e.atkT <= 0) {
         e.atkT = st.rate; e.bite = 0.2;
         const a = Math.atan2(tg.y - e.y, tg.x - e.x);
-        damageEnemy(tg, st.atk, { raw: true, knock: e.id === 'golem' ? 90 : 30, angle: a });
+        petHit(tg, st.atk, { raw: true, knock: e.id === 'golem' ? 90 : 30, angle: a });
         if (e.id === 'wolf' && !tg.dead) { tg.burnT = 2; tg.burnDps = Math.max(tg.burnDps, st.atk * 0.4); }
         if (e.id === 'golem') burst('dust', tg.x, tg.y - 6, 6, 80, 0.4, 9, 10, 2);
         sfx('petHit');
@@ -287,7 +296,7 @@ export function updatePet(dt) {
     const tx = s.tg.x, ty = s.tg.y - s.tg.h * 0.5;
     const sx = tx - s.x, sy = ty - s.y, sd = Math.hypot(sx, sy);
     if (sd < 16) {
-      damageEnemy(s.tg, s.dmg, { raw: true, knock: 25, angle: Math.atan2(sy, sx) });
+      petHit(s.tg, s.dmg, { raw: true, knock: 25, angle: Math.atan2(sy, sx) });
       burst('frost', tx, ty, 6, 100, 0.3, 5);
       sfx('petHit');
       e.shots.splice(i, 1);

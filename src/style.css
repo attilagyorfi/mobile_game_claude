@@ -166,6 +166,40 @@ button.quest { border-color: var(--gold); color: var(--gold); }
 .panel-dialog { width: min(640px, 100%); }
 .row > button { min-width: 96px; }
 
+/* v3: bag grid, comparison, blacksmith tabs */
+.grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; margin-bottom: 8px; }
+.cell { position: relative; aspect-ratio: 1; min-height: 40px; max-height: 54px; padding: 0; display: flex; align-items: center; justify-content: center;
+  border: 2px solid var(--c, #33271b); background: rgba(0, 0, 0, 0.4); border-radius: 3px; }
+button.cell { box-shadow: inset 0 0 12px color-mix(in srgb, var(--c) 35%, transparent); }
+.cell span { color: var(--c); font-family: var(--font-display); font-size: 14px; }
+.cell.empty { border: 1px dashed #33271b; background: rgba(0, 0, 0, 0.2); }
+.cell i { position: absolute; font-style: normal; font-size: 10px; line-height: 1; }
+.cell .up { right: 2px; bottom: 2px; color: #9fe69a; font-weight: 700; }
+.cell .rn { left: 3px; bottom: 3px; width: 7px; height: 7px; transform: rotate(45deg); }
+.cell .st { right: 2px; top: 2px; color: #ff8a1e; }
+.diff { color: var(--bone); }
+.diff .up { color: #6fe07a; font-weight: 700; }
+.diff .down { color: #ff6a5e; font-weight: 700; }
+.legfx { color: #ff8a1e; font-size: 12.5px; margin: 4px 0 0; }
+.derived.compact { padding: 6px 10px; margin-top: 8px; font-size: 12.5px; display: grid; grid-template-columns: 1fr 1fr; column-gap: 14px; }
+.derived.compact li { padding: 2px 0; }
+.derived.compact li:nth-last-child(2) { border-bottom: 0; }
+button.danger { color: #ff8a7a; border-color: #6a2a22; }
+.tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 18px 0; }
+.tabs button { min-height: 38px; padding: 4px 12px; opacity: 0.7; }
+.tabs button.on { opacity: 1; border-color: var(--gold); color: var(--gold); }
+.tabs .res { margin-left: auto; font-size: 12.5px; color: var(--muted); }
+.tabs .res b { color: var(--gold); }
+.cost { font-size: 12.5px; margin: 8px 0 0; }
+.cost .lack { color: #ff6a5e; }
+button.wide { width: 100%; margin-top: 10px; }
+.panel-shop, .panel-equip { width: min(820px, 100%); }
+.menu { }
+@media (max-height: 420px) {
+  .cell { min-height: 34px; max-height: 42px; }
+  .tabs { padding: 5px 14px 0; }
+}
+
 /* portrait hint */
 #rotate { display: none; position: absolute; inset: 0; z-index: 20; background: rgba(6, 5, 4, 0.94); align-items: center; justify-content: center; text-align: center; padding: 24px; }
 #rotate svg { width: 64px; height: 64px; fill: none; stroke: var(--gold); stroke-width: 2; }

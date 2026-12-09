@@ -52,3 +52,19 @@ Testing shortcut: Pause menu -> "Tesztmód" enables a `+1000 Arany & +1 Szint` b
 
 Desktop controls for testing: WASD move, mouse aim + hold left button (or F) for the flame, 1/2/3 spells,
 Space dash, Q / Z potions, E interact, R companion ability, M map, J quest log, T companion, C/K/I/Esc menus.
+
+## Combat depth, legendaries and crafting (v3)
+
+- **Elemental combos** (`src/combos`): a spell marks its target for 3 s; a second element triggers
+  Gőzrobbanás (frost + fire), Szilánk-sokk (frost + lightning) or Plazmakisülés (fire + lightning)
+  with a 35 ms hit-stop. Burning / frozen / shocked pips are drawn above enemies.
+- **Elites** (`src/elites`): 2.5× health, blue or gold aura, name plate with 1–2 traits
+  (Gyors, Vámpír, Tűzgyűrűs, Rúnapajzsos, Osztódó) and telegraphed ground hazards.
+- **Legendaries** (`src/legendaries`): six orange items with spell-changing effects, light pillar,
+  minimap icon and chime.
+- **Inventory** (`src/inventory`): 20-slot bag grid, comparison card with green/red differences.
+- **Crafting** (`src/crafting`): Alamahn sells, salvages (Rúnapor, Sötét Érc), upgrades to +5 and
+  sockets runes (Parázsrúna, Jégrúna, Vérkő, Éterrúna) into Rare / Legendary items.
+- **Audio**: procedural surface wind + drone, echoing cave ambience; separate *Háttérhang* and
+  *Hangeffektek* switches in the pause menu.
+- **Test mode** adds "Legendás tárgy dobása" and "+50 Rúnapor & Érc".

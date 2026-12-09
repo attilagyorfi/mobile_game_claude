@@ -1,5 +1,7 @@
-// Item (relic) generation: 4 slots, 3 rarities, random affixes.
+// Item (relic) generation: 4 slots, 4 rarities, random affixes.
+// Optional item fields (v3): up (upgrade level 0..5), rune ({ k, lv }), leg (legendary id).
 import { rand, randInt, pick } from '../engine/utils.js';
+import { LEGENDARIES, LEGENDARY_IDS } from '../legendaries/legendaries.js';
 
 export const SLOTS = ['ring', 'amulet', 'cloak', 'wand'];
 export const SLOT_NAMES = { ring: 'Gyűrű', amulet: 'Amulett', cloak: 'Köpeny', wand: 'Pálca' };
@@ -7,8 +9,11 @@ export const RARITY = {
   common: { name: 'Közönséges', color: '#e6e2d8', affixes: [1, 1], mul: 0.8, sell: 8 },
   magic: { name: 'Mágikus', color: '#6fa8ff', affixes: [2, 2], mul: 1.0, sell: 22 },
   rare: { name: 'Ritka', color: '#ffd84a', affixes: [3, 4], mul: 1.3, sell: 55 },
+  legendary: { name: 'Legendás', color: '#ff8a1e', affixes: [4, 4], mul: 1.5, sell: 180 },
 };
-export const BAG_MAX = 12;
+export const RARITY_ORDER = ['common', 'magic', 'rare', 'legendary'];
+export const BAG_MAX = 20;
+export const MAX_UPGRADE = 5;
 
 // key -> { label formatter, value range by item level, name prefix }
 const AFFIXES = {
@@ -40,9 +45,10 @@ export function rollRarity(bonus = 0) {
   return 'common';
 }
 
-export function generateItem(ilvl, rarity = rollRarity()) {
+export function generateItem(ilvl, rarity = rollRarity(), legId = null) {
   const R = RARITY[rarity];
-  const slot = pick(SLOTS);
+  const leg = rarity === 'legendary' ? legId || pick(LEGENDARY_IDS) : null;
+  const slot = leg ? LEGENDARIES[leg].slot : pick(SLOTS);
   const count = randInt(R.affixes[0], R.affixes[1]);
   const keys = [];
   // wands always carry a spell damage bonus, cloaks lean defensive
@@ -59,8 +65,15 @@ export function generateItem(ilvl, rarity = rollRarity()) {
   });
   let name = `${AFFIXES[affixes[0].k].prefix} ${SLOT_NAMES[slot]}`;
   if (rarity === 'rare') name += ` – ${pick(SUFFIXES)}`;
-  return { id: `${Date.now().toString(36)}-${nextId++}`, slot, rarity, ilvl, name, affixes };
+  if (leg) name = LEGENDARIES[leg].name;
+  const it = { id: `${Date.now().toString(36)}-${nextId++}`, slot, rarity, ilvl, name, affixes, up: 0, rune: null };
+  if (leg) it.leg = leg;
+  return it;
 }
 
-export const describeAffix = (a) => (AFFIXES[a.k] ? AFFIXES[a.k].fmt(a.v) : '');
-export const sellValue = (item) => Math.round(RARITY[item.rarity].sell * (1 + item.ilvl * 0.2));
+/** Affix value including the item's upgrade level (+10% per level). */
+export const affixValue = (it, a) => Math.max(1, Math.round(a.v * (1 + 0.1 * (it.up || 0))));
+export const describeAffix = (a, it) => (AFFIXES[a.k] ? AFFIXES[a.k].fmt(it ? affixValue(it, a) : a.v) : '');
+export const affixLabel = (k, v) => (AFFIXES[k] ? AFFIXES[k].fmt(v).replace(/^\+/, '') : k);
+export const itemName = (it) => (it.up ? `${it.name} +${it.up}` : it.name);
+export const sellValue = (item) => Math.round(RARITY[item.rarity].sell * (1 + item.ilvl * 0.2) * (1 + 0.25 * (item.up || 0)));

@@ -130,6 +130,7 @@ function icons() {
   for (const c of a.chests) if (isRevealed(c.x, c.y)) out.push({ kind: G.chestsOpened[c.id] ? 'chestOpen' : 'chest', x: c.x, y: c.y });
   for (const r of a.rifts) if (!G.riftsClosed[r.id] && isRevealed(r.x, r.y)) out.push({ kind: 'rift', x: r.x, y: r.y });
   for (const n of a.npcs) out.push({ kind: 'npc', x: n.x, y: n.y });
+  for (const d of a.drops) if (d.kind === 'item' && d.data.rarity === 'legendary') out.push({ kind: 'legend', x: d.x, y: d.y });
   for (const e of a.enemies) if (e.boss && !e.dead && (e.mode === 'aggro' || isRevealed(e.x, e.y))) out.push({ kind: 'boss', x: e.x, y: e.y });
   if (a.id === 'waste' && !G.flags.malakor && !a.enemies.some((e) => e.type === 'malakor' && !e.dead) && isRevealed(RITUAL.x, RITUAL.y)) out.push({ kind: 'bossSpot', x: RITUAL.x, y: RITUAL.y });
   return out;
@@ -143,6 +144,7 @@ function drawIcon(ctx, ic, x, y, s, time) {
     case 'chest': ctx.fillStyle = '#e0a040'; ctx.strokeStyle = '#000'; ctx.lineWidth = 1; ctx.fillRect(x - 3 * s, y - 2.4 * s, 6 * s, 4.8 * s); ctx.strokeRect(x - 3 * s, y - 2.4 * s, 6 * s, 4.8 * s); break;
     case 'chestOpen': ctx.strokeStyle = '#8a7a5a'; ctx.lineWidth = 1; ctx.strokeRect(x - 2.6 * s, y - 2 * s, 5.2 * s, 4 * s); break;
     case 'rift': diamond(ctx, x, y, 3.4 * s, '#c050ff'); break;
+    case 'legend': diamond(ctx, x, y, (4 + Math.sin(time * 6)) * s, '#ff8a1e'); break;
     case 'boss': dot(ctx, x, y, (4 + Math.sin(time * 6)) * s, '#ff3040', '#fff'); break;
     case 'bossSpot': dot(ctx, x, y, 3.4 * s, '#7a1c28', '#d0606a'); break;
     default: break;
@@ -207,7 +209,7 @@ export function drawMinimap(ctx, R, time) {
 
 const LEGEND = [
   ['player', 'Te'], ['npc', 'Tábor / NPC'], ['quest', 'Küldetéscél'], ['cave', 'Barlang / kijárat'],
-  ['chest', 'Felfedezett láda'], ['rift', 'Dimenziórepedés'], ['boss', 'Főellenség'],
+  ['chest', 'Felfedezett láda'], ['legend', 'Legendás tárgy'], ['rift', 'Dimenziórepedés'], ['boss', 'Főellenség'],
 ];
 
 export function drawBigMap(ctx, time) {

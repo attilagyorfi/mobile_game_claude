@@ -1,5 +1,5 @@
 // Quest system: a 4-part main chain (Aldrik) plus optional side quests
-// (Kovács Gábor, Míra). All quest state lives in G.quests / G.flags.
+// (Alamahn, Míra). All quest state lives in G.quests / G.flags.
 import { G, banner, toast } from '../engine/state.js';
 import { world, areas, ZONES, RITUAL, CAVES, RIFTS } from '../world/world.js';
 import { gainXp } from '../player/player.js';
@@ -84,7 +84,7 @@ export const QUESTS = {
   },
   k1: {
     giver: 'kovacs', name: 'Az Elveszett Kalapács',
-    summary: 'Találd meg Gábor kovácskalapácsát a falurom egyik ládájában.',
+    summary: 'Találd meg Alamahn kovácskalapácsát a falurom egyik ládájában.',
     offer: [
       'Amikor a falu égett, mindent hátrahagytam. A kalapácsomat is – apámé volt, meg az ő apjáé. Egy vaspántos ládába zártam a műhely mögött, a falu északkeleti szélén.',
       'Ha arra jársz, hozd el nekem. Kalapács nélkül a kovács csak egy nagydarab ember a tűz mellett.',
@@ -208,7 +208,7 @@ export function trackedQuest() {
   if (id) return { id, title: 'Új küldetés vár', lines: [], ready: false, hint: `Beszélj vele: ${GIVER[QUESTS[id].giver]}`, offer: true };
   return null;
 }
-const GIVER = { aldrik: 'Aldrik', kovacs: 'Kovács Gábor', mira: 'Míra' };
+const GIVER = { aldrik: 'Aldrik', kovacs: 'Alamahn', mira: 'Míra' };
 
 /** Where the minimap quest marker should point in the current area. */
 export function questTarget() {

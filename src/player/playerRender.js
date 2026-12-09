@@ -68,8 +68,23 @@ function drawArm(ctx, a) {
 
 const GLOW_KIND = { flame: 'fire', lightning: 'spark', frost: 'frost', hellfire: 'ember' };
 
+// Dash afterimages: fading silhouettes left behind during the i-frames.
+const ghosts = [];
+function drawGhosts(ctx, p, time) {
+  if (p.dashT > 0 && (!ghosts.length || time - ghosts[ghosts.length - 1].t > 0.03)) ghosts.push({ x: p.x, y: p.y, t: time });
+  while (ghosts.length && (time - ghosts[0].t > 0.32 || time < ghosts[0].t)) ghosts.shift();
+  for (const g of ghosts) {
+    const k = 1 - (time - g.t) / 0.32;
+    ctx.fillStyle = `rgba(120,190,255,${0.32 * k})`;
+    ctx.beginPath(); ctx.ellipse(g.x, g.y - 22, 11, 20, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(g.x, g.y - 47, 8, 0, Math.PI * 2); ctx.fill();
+    ctx.fillRect(g.x - 20, g.y - 38, 40, 4);
+  }
+}
+
 export function drawPlayer(ctx, p, time) {
   if (p.dead) return;
+  drawGhosts(ctx, p, time);
   const ax = Math.cos(p.aim), ay = Math.sin(p.aim);
   const f = ax >= 0 ? 1 : -1;
   const sw = p.moving ? Math.sin(p.walk) : 0;

@@ -24,6 +24,7 @@ export function createPlayer(saved) {
     skills: { flame: 1, lightning: 0, frost: 0, hellfire: 0 },
     equip: { ring: null, amulet: null, cloak: null, wand: null },
     bag: [], gold: 0, potions: 3, manaPotions: 1,
+    mats: { dust: 0, ore: 0 }, runes: {}, // crafting materials and unsocketed rune stones (v3)
     cd: { lightning: 0, frost: 0, hellfire: 0, dash: 0, potion: 0, manapotion: 0 },
     cdMax: { lightning: 1, frost: 1, hellfire: 1, dash: 1, potion: 1, manapotion: 1 },
     hp: 1, mana: 1,
@@ -46,6 +47,9 @@ export function createPlayer(saved) {
     p.gold = saved.gold || 0;
     p.potions = saved.potions === undefined ? 3 : saved.potions;
     p.manaPotions = saved.manaPotions === undefined ? 1 : saved.manaPotions; // new in v2
+    if (saved.mats) { p.mats.dust = saved.mats.dust || 0; p.mats.ore = saved.mats.ore || 0; } // new in v3
+    if (saved.runes && typeof saved.runes === 'object') p.runes = { ...saved.runes };
+    for (const it of [...p.bag, ...Object.values(p.equip)]) if (it) { it.up = it.up || 0; it.rune = it.rune || null; }
   }
   recalc(p);
   p.hp = p.d.maxHp;

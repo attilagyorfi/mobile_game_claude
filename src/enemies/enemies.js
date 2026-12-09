@@ -8,6 +8,8 @@ import { rollDrops } from '../loot/drops.js';
 import { questEvent } from '../quests/quests.js';
 import { damagePet, petGainXp } from '../pet/pet.js';
 import { sfx } from '../audio/audio.js';
+import { elementHit, statusDamageMult, drawStatus } from '../combos/combos.js';
+import { ELITE_HP, applyElite, updateElite, absorb, onEliteHit, onEliteDeath, drawEliteAura, drawElitePlate } from '../elites/elites.js';
 
 export const ENEMY_TYPES = {
   skeleton: { name: 'Csontváz kóborló', hp: 42, speed: 72, dmg: 9, r: 13, h: 46, xp: 12, mass: 1, ai: 'skeleton' },
@@ -26,7 +28,7 @@ export const ENEMY_TYPES = {
 export function spawnEnemy(type, x, y, L, o = {}) {
   const T = ENEMY_TYPES[type];
   const elite = !!o.elite;
-  const hp = T.hp * (1 + 0.22 * (L - 1)) * (elite ? 3 : 1) * (o.hpMul || 1);
+  const hp = T.hp * (1 + 0.22 * (L - 1)) * (elite ? ELITE_HP : 1) * (o.hpMul || 1);
   const e = {
     type, x, y, L, elite, boss: !!T.boss, tag: o.tag || null, variant: o.variant || null,
     name: o.name || (elite ? `Elit ${T.name.toLowerCase()}` : T.name),
@@ -44,6 +46,7 @@ export function spawnEnemy(type, x, y, L, o = {}) {
     ph: rand(0, 6), face: 1, dirx: 0, diry: 0, hitDone: false,
     spawnT: 0.6, strafe: Math.random() < 0.5 ? 1 : -1, dead: false,
   };
+  if (elite) applyElite(e, o.aff);
   G.enemies.push(e);
   return e;
 }
@@ -80,8 +83,11 @@ export function damageEnemy(e, base, o = {}) {
     dmg = base * d.spellMult * (1 + (d.spellBonus[o.spell] || 0) / 100);
     crit = Math.random() < d.crit;
     if (crit) dmg *= 1.8;
-  }
-  dmg *= rand(0.92, 1.08);
+  } else if (o.crit) crit = true; // combo shards: damage already includes the crit
+  dmg *= rand(0.92, 1.08) * statusDamageMult(e);
+  if (e.mode !== 'aggro') aggro(e);
+  dmg = absorb(e, dmg);
+  if (dmg <= 0) { e.flash = 0.06; if (!o.tick) addText(e.x, e.y - e.h, 'Elnyelve', '#8fd8ff', 12); return; }
   e.hp -= dmg;
   e.flash = 0.12;
   if (e.mode !== 'aggro') aggro(e);
@@ -99,6 +105,7 @@ export function damageEnemy(e, base, o = {}) {
     e.ky += Math.sin(o.angle) * k;
   }
   if (e.hp <= 0) killEnemy(e);
+  else if (o.spell) elementHit(e, o.spell);
 }
 
 function flushAcc(e) {
@@ -133,7 +140,7 @@ function killEnemy(e) {
     const kind = e.type === 'skeleton' ? 'bone' : e.type === 'wraith' ? 'dark' : 'blood';
     burst(kind, e.x, cy, 14, 190, 0.6, 5, 0, 2.5, e.type === 'wraith' ? -80 : 420);
     burst('smoke', e.x, cy, 5, 50, 0.7, 12, 18, 1.5, -30);
-    if (e.elite) { burst('gold', e.x, cy, 18, 220, 0.8, 6); G.run.elites++; }
+    if (e.elite) { burst('gold', e.x, cy, 18, 220, 0.8, 6); G.run.elites++; onEliteDeath(e); }
     sfx('enemyDie');
   }
   G.run.kills++;
@@ -190,10 +197,13 @@ function move(e, ux, uy, sp, dt) {
 }
 
 /** Damage whatever the enemy is attacking (the hero or the pet). */
+let attacker = null; // enemy whose AI is running (for vampiric elites)
 function hit(target, dmg, x, y) {
-  if (target === G.player) return damagePlayer(dmg, x, y);
-  damagePet(dmg);
-  return true;
+  let ok = true;
+  if (target === G.player) ok = damagePlayer(dmg, x, y);
+  else damagePet(dmg);
+  if (ok && attacker && attacker.aff) onEliteHit(attacker, dmg);
+  return ok;
 }
 
 function slamBlast(e, p, mult) {
@@ -433,6 +443,7 @@ export function updateEnemies(dt) {
       if (Math.random() < dt * 10) emit('fire', e.x + rand(-8, 8), e.y - rand(6, e.h), 0, -50, 0.4, 6, 4);
       if (e.hp <= 0) { killEnemy(e); continue; }
     }
+    if (e.aff) updateElite(e, dt);
     if (e.acc > 0) { e.accT += dt; if (e.accT >= 0.32) flushAcc(e); }
     e.x += e.kx * dt; e.y += e.ky * dt;
     const decay = Math.exp(-9 * dt);
@@ -440,6 +451,7 @@ export function updateEnemies(dt) {
 
     if (e.freezeT > 0) {
       e.freezeT -= dt;
+      if (e.freezeT <= 0) e.stone = false;
     } else if (e.spawnT <= 0.2) {
       if (e.mode === 'idle') idleAI(e, dt, p, dp);
       else if (e.mode === 'return') returnAI(e, dt, p, dp);
@@ -455,7 +467,9 @@ export function updateEnemies(dt) {
           }
           let sp = e.speed;
           if (e.slowT > 0) { e.slowT -= dt; sp *= 0.45; }
-          AI[ENEMY_TYPES[e.type].ai](e, dt, sp, tg, tx / td, ty / td, td);
+          attacker = e;
+          AI[ENEMY_TYPES[e.type].ai](e, dt * (e.haste || 1), sp / (e.haste || 1), tg, tx / td, ty / td, td);
+          attacker = null;
         }
       }
     }
@@ -751,16 +765,12 @@ export function drawEnemy(ctx, e, time) {
   ctx.save();
   ctx.translate(e.x, e.y);
   ctx.save(); ctx.scale(1, 0.4); drawGlow(ctx, 'shadow', 0, 0, e.r * 1.7, 0.95); ctx.restore();
-  if (e.elite) {
-    // elites: pulsing golden-violet aura on the ground
-    ctx.save(); ctx.scale(1, 0.45); ctx.globalCompositeOperation = 'lighter';
-    drawGlow(ctx, 'gold', 0, 0, e.r * 2.4 + Math.sin(time * 5) * 3, 0.5); drawGlow(ctx, 'dark', 0, 0, e.r * 3, 0.45);
-    ctx.restore();
-  }
+  if (e.elite) drawEliteAura(ctx, e, time);
   if (e.spawnT > 0) ctx.globalAlpha = clamp(1 - e.spawnT / 0.6, 0.05, 1);
   else if (e.mode === 'return') ctx.globalAlpha = 0.6;
   ctx.save();
   if (e.elite) ctx.scale(1.25, 1.25);
+  else if (e.small) ctx.scale(0.8, 0.8);
   if (e.type === 'skeleton') drawSkeleton(ctx, e);
   else if (e.type === 'hound') drawHound(ctx, e);
   else if (e.type === 'wraith') drawWraith(ctx, e, time);
@@ -771,7 +781,7 @@ export function drawEnemy(ctx, e, time) {
   // status overlays
   const cy = -e.h * 0.5;
   if (e.freezeT > 0) {
-    ctx.fillStyle = 'rgba(150,215,255,0.5)'; ctx.strokeStyle = 'rgba(220,245,255,0.9)'; ctx.lineWidth = 1.5;
+    ctx.fillStyle = e.stone ? 'rgba(120,125,135,0.78)' : 'rgba(150,215,255,0.5)'; ctx.strokeStyle = e.stone ? 'rgba(210,215,225,0.9)' : 'rgba(220,245,255,0.9)'; ctx.lineWidth = 1.5;
     ctx.beginPath(); ctx.moveTo(-e.r - 4, 2); ctx.lineTo(-e.r, cy - 6); ctx.lineTo(-3, -e.h - 4); ctx.lineTo(e.r, cy - 10); ctx.lineTo(e.r + 5, 2); ctx.closePath(); ctx.fill(); ctx.stroke();
   } else if (e.slowT > 0) {
     ctx.globalCompositeOperation = 'lighter';
@@ -789,5 +799,8 @@ export function drawEnemy(ctx, e, time) {
     ctx.fillStyle = 'rgba(0,0,0,0.7)'; ctx.fillRect(-15, -e.h - 9, 30, 4);
     ctx.fillStyle = e.elite ? '#e0b030' : '#c0221e'; ctx.fillRect(-14, -e.h - 8, 28 * clamp(e.hp / e.maxHp, 0, 1), 2);
   }
+  ctx.globalAlpha = 1;
+  if (e.elite) drawElitePlate(ctx, e);
+  drawStatus(ctx, e);
   ctx.restore();
 }

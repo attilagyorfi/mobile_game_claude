@@ -15,7 +15,7 @@ export const G = {
   banner: null,
   toast: null,
   run: { kills: 0, bossKills: 0, deaths: 0, elites: 0 },
-  settings: { muted: false, debug: false, trackerHidden: false },
+  settings: { muted: false, debug: false, trackerHidden: false, sfx: true, ambient: true },
   flash: 0,
   // --- v2: chapter progress ---
   quests: {}, // id -> { s: 'active' | 'done', c: { counters } }
@@ -29,6 +29,7 @@ export const G = {
   fade: null, // { t, dur, mid, done } area transition
   zone: '',
   pendingStory: null,
+  hitStop: 0, // seconds of frozen gameplay after an elemental combo
   hooks: {}, // travel(to, x, y) and openMenu(id, arg), set by the game loop
 };
 
