@@ -18,6 +18,11 @@ npm run preview    # serves dist/ on the local network
   - upload the `dist/` folder to any static HTTPS host (Netlify, Vercel, GitHub Pages…), open it on the phone and choose "Add to Home screen" / "Install app", or
   - on Android with USB debugging: `npm run build && npm run preview`, then `adb reverse tcp:4173 tcp:4173` and open `http://localhost:4173` in Chrome on the phone.
 
+## Play online
+
+Every push to `main` is built and published by `.github/workflows/pages.yml` to GitHub Pages:
+https://attilagyorfi.github.io/mobile_game_claude/ (repository Settings → Pages → Source must be set to "GitHub Actions").
+
 ## Structure
 
 ```
