@@ -1,0 +1,54 @@
+# Kies Puszta
+
+Offline, single-player 2D action RPG (MVP) for phones in landscape. HTML5 Canvas + modular ES6 JavaScript + Vite, packaged as a PWA. All art is drawn procedurally and all sound is synthesised with the Web Audio API, so there are no external assets.
+
+## Run
+
+```bash
+npm install
+npm run dev        # development server, also reachable on the local network
+npm run build      # production build into dist/ (with the offline service worker)
+npm run preview    # serves dist/ on the local network
+```
+
+## Test on a phone
+
+- **Quick test on Wi-Fi:** run `npm run dev` (or `npm run build && npm run preview`), then open the `Network:` address Vite prints (e.g. `http://192.168.1.20:5173`) on a phone on the same Wi-Fi.
+- **Installable, fully offline PWA:** service workers need HTTPS or `localhost`. Either
+  - upload the `dist/` folder to any static HTTPS host (Netlify, Vercel, GitHub Pages…), open it on the phone and choose "Add to Home screen" / "Install app", or
+  - on Android with USB debugging: `npm run build && npm run preview`, then `adb reverse tcp:4173 tcp:4173` and open `http://localhost:4173` in Chrome on the phone.
+
+## Structure
+
+```
+src/
+  main.js            entry point, service worker registration
+  engine/            state, game loop + render pipeline (lightmap), input, interaction, particles, utils
+  player/            hero state, stats, procedural four-armed character rendering
+  spells/            spell definitions, scaling, casting, effects
+  enemies/           enemy AI (aggro / leash), rendering, bosses; spawns.js = hand-placed packs
+  world/             areas, overworld (4800x4800) generation, collision, ground rendering, sprites
+  dungeon/           the two enterable caves (tile grid, rooms, torches, guardians)
+  quests/            main chain + side quests, tracker, quest targets
+  npcs/              camp NPCs, dialogue trees
+  pet/               companions: AI, levelling, upgrades, abilities
+  chests/            loot chests
+  minimap/           fog of war, minimap, full map
+  story/             prologue and chapter ending texts
+  loot/              item generation, ground drops
+  ui/                canvas HUD, touch layout, DOM menus (Hungarian)
+  audio/             Web Audio synthesised sound effects
+  save/              localStorage persistence (v2 format, migrates v1 saves)
+public/              manifest.json, sw.js, icons
+```
+
+## Chapter I content (v2)
+
+Open world with a safe camp, burnt village, dead forest, dimension crater and ritual clearing; two caves
+(Ősi Katakomba, A Hasadék Barlangja); three camp NPCs; a four-part main quest ending with the boss Malakor,
+plus three side quests; 11 chests; three buyable companions from hero level 10.
+
+Testing shortcut: Pause menu -> "Tesztmód" enables a `+1000 Arany & +1 Szint` button.
+
+Desktop controls for testing: WASD move, mouse aim + hold left button (or F) for the flame, 1/2/3 spells,
+Space dash, Q / Z potions, E interact, R companion ability, M map, J quest log, T companion, C/K/I/Esc menus.

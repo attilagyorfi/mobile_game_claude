@@ -1,0 +1,436 @@
+// Game orchestrator: delta-time loop, camera, area transitions and the render
+// pipeline (ground -> y-sorted actors -> lightmap darkness -> glows -> HUD).
+import { G, banner } from './state.js';
+import { clamp, makeCanvas } from './utils.js';
+import { initInput, input } from './input.js';
+import { updateParticles, drawParticles, clearParticles, drawGlow } from './particles.js';
+import { updateInteract } from './interact.js';
+import { initWorld, world, areas, setArea, zoneAt, drawGround, drawProp, drawAreaGlow, emitAreaFx, lightOn } from '../world/world.js';
+import { createPlayer, updatePlayer, respawnPlayer } from '../player/player.js';
+import { drawPlayer } from '../player/playerRender.js';
+import { updateSpells, drawSpellGround, drawSpellAir, clearSpells } from '../spells/spells.js';
+import { updateEnemies, updateProjectiles, drawEnemy, drawEnemyGround, drawProjectile } from '../enemies/enemies.js';
+import { populateArea, updateSpawns } from '../enemies/spawns.js';
+import { updateDrops, drawDrop } from '../loot/drops.js';
+import { drawChest } from '../chests/chests.js';
+import { drawNpc } from '../npcs/npcs.js';
+import { spawnPet, updatePet, drawPet, drawPetGlow, petToPlayer } from '../pet/pet.js';
+import { initFog, revealFog } from '../minimap/minimap.js';
+import { questEvent } from '../quests/quests.js';
+import { drawHUD } from '../ui/hud.js';
+import { initMenus, openMenu, closeMenu, refreshTopbar, currentMenu } from '../ui/menus.js';
+import { saveGame, loadGame, clearSave } from '../save/save.js';
+import { updateAudio, setMuted, sfx } from '../audio/audio.js';
+
+let canvas, ctx, stage;
+let last = 0;
+let autosaveT = 0;
+let uiT = 0;
+let fogT = 0;
+let maxDpr = 2; // lowered automatically on slow devices (adaptive resolution)
+let perfT = 0;
+let perfN = 0;
+let lightCv = null, lightCtx = null; // low-resolution darkness / light map
+const LIGHT_SCALE = 0.25;
+const sortList = [];
+const motes = [];
+
+function resize() {
+  const v = G.view;
+  v.w = Math.max(200, stage.clientWidth);
+  v.h = Math.max(200, stage.clientHeight);
+  v.dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
+  canvas.width = Math.floor(v.w * v.dpr);
+  canvas.height = Math.floor(v.h * v.dpr);
+  const m = Math.min(v.w, v.h);
+  v.zoom = clamp(m / 480, 0.7, 1.3);
+  v.ui = clamp(m / 400, 0.8, 1.35);
+  lightCv = makeCanvas(Math.ceil(v.w * LIGHT_SCALE), Math.ceil(v.h * LIGHT_SCALE));
+  lightCtx = lightCv.getContext('2d');
+}
+
+function snapCamera() {
+  const p = G.player;
+  G.cam.x = p.x; G.cam.y = p.y - 20;
+  clampCamera();
+}
+
+function clampCamera() {
+  const v = G.view, c = G.cam;
+  const hw = v.w / v.zoom / 2, hh = v.h / v.zoom / 2;
+  c.x = hw * 2 >= world.w ? world.w / 2 : clamp(c.x, hw, world.w - hw);
+  c.y = hh * 2 >= world.h ? world.h / 2 : clamp(c.y, hh, world.h - hh);
+}
+
+/** Apply a (normalised) save or start a fresh chapter. Always begins in the camp. */
+function startGame(saved) {
+  G.texts.length = 0;
+  G.boss = null; G.banner = null; G.toast = null; G.fade = null; G.interact = null; G.pendingStory = null;
+  clearParticles(); clearSpells();
+  G.quests = saved ? saved.quests : {};
+  G.flags = saved ? saved.flags : {};
+  G.chestsOpened = saved ? saved.chestsOpened : {};
+  G.riftsClosed = saved ? saved.riftsClosed : {};
+  G.pet = saved ? saved.pet : { active: null, owned: {}, auto: true };
+  G.run = saved ? saved.run : { kills: 0, bossKills: 0, deaths: 0, elites: 0 };
+  if (saved) { G.settings.debug = saved.settings.debug; G.settings.trackerHidden = saved.settings.trackerHidden; }
+  else { G.settings.debug = false; G.settings.trackerHidden = false; }
+  for (const id in areas) {
+    const a = areas[id];
+    a.enemies.length = 0; a.drops.length = 0; a.projectiles.length = 0;
+    for (const c of a.chests) c.openAt = undefined;
+  }
+  initFog(saved ? saved.fog : null);
+  setArea('waste');
+  populateArea();
+  G.player = createPlayer(saved ? saved.player : null);
+  spawnPet();
+  G.zone = '';
+  revealFog(G.player.x, G.player.y);
+  snapCamera();
+  closeMenu();
+  G.mode = 'play';
+  if (!G.flags.introSeen) openMenu('story', 'intro');
+  else if (saved && saved.migrated) banner('Üdv újra a pusztán', 'A régi mentésed betöltve – Aldrik a Menedéktáborban vár', 4.5);
+}
+
+/** Fade out, switch area, fade in. */
+function travel(to, x, y) {
+  if (G.fade) return;
+  sfx('portal');
+  G.fade = { t: 0, dur: 0.9, done: false, to, x, y };
+}
+
+function switchArea(to, x, y) {
+  const p = G.player;
+  clearSpells(); clearParticles();
+  G.texts.length = 0;
+  setArea(to);
+  if (world.kind === 'cave') { world.drops.length = 0; populateArea(); } // caves are repopulated on every visit
+  p.x = x; p.y = y; p.dashT = 0; p.cast = null; p.iframes = 1;
+  petToPlayer();
+  G.zone = '';
+  G.interact = null;
+  revealFog(p.x, p.y);
+  snapCamera();
+  if (to !== 'waste') { banner(world.name, to === 'rift' ? 'A levegő is idegen itt…' : 'A rend halottai nyugtalanok', 3); questEvent('area', to); }
+  saveGame();
+}
+
+function respawn() {
+  if (world.id !== 'waste') setArea('waste');
+  // everything that was hunting the hero walks home and recovers
+  for (const e of G.enemies) if (e.mode === 'aggro') { e.mode = 'return'; e.returnT = 0; e.tele.length = 0; }
+  G.boss = null; G.fade = null; G.zone = '';
+  clearSpells();
+  respawnPlayer();
+  petToPlayer();
+  snapCamera();
+  closeMenu();
+  banner('Menedéktábor', 'A tűz mellett tértél magadhoz', 3);
+  saveGame();
+}
+
+function toggleMap() {
+  if (G.mode === 'play' && !G.fade) { G.mode = 'map'; input.joy.active = false; input.attack = false; }
+  else if (G.mode === 'map') G.mode = 'play';
+  document.getElementById('topbar').classList.toggle('hidden', G.mode === 'map');
+}
+
+export function initGame() {
+  canvas = document.getElementById('game');
+  stage = document.getElementById('stage');
+  ctx = canvas.getContext('2d', { alpha: false });
+  initWorld();
+  resize();
+  window.addEventListener('resize', resize);
+  window.addEventListener('orientationchange', () => setTimeout(resize, 200));
+  initInput(canvas);
+
+  const saved = loadGame();
+  if (saved) { G.settings.muted = saved.muted; setMuted(G.settings.muted); }
+  initFog(null);
+  populateArea(); // living backdrop behind the title screen
+  G.player = createPlayer(saved ? saved.player : null);
+  snapCamera();
+
+  G.hooks.travel = travel;
+  G.hooks.openMenu = openMenu;
+  initMenus({
+    newGame: () => { clearSave(); startGame(null); saveGame(); },
+    continueGame: () => startGame(loadGame()),
+    respawn,
+    toTitle: () => { G.boss = null; G.petEnt = null; openMenu('title'); },
+  });
+  input.onKey = (code) => {
+    if (code === 'KeyM' || (code === 'Escape' && G.mode === 'map')) { toggleMap(); return; }
+    const map = { KeyC: 'stats', KeyK: 'spells', KeyB: 'spells', KeyI: 'equip', KeyJ: 'quests', KeyT: 'pet', Escape: 'pause', KeyP: 'pause' };
+    if (!map[code]) return;
+    if (G.mode === 'play' && !G.fade) openMenu(map[code]);
+    else if (G.mode === 'menu' && currentMenu() !== 'story' && (code === 'Escape' || currentMenu() === map[code])) closeMenu();
+  };
+  input.onTap = (what) => {
+    if (what === 'map' || what === 'mapclose') { sfx('click'); toggleMap(); }
+    else if (what === 'tracker') { G.settings.trackerHidden = !G.settings.trackerHidden; sfx('click'); }
+  };
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) return;
+    if (G.mode === 'map') toggleMap();
+    if (G.mode === 'play') { saveGame(); if (!G.fade) openMenu('pause'); }
+  });
+  for (let i = 0; i < 44; i++) motes.push({ x: Math.random(), y: Math.random(), s: 0.6 + Math.random() * 1.8, vx: 0.004 + Math.random() * 0.012, vy: -0.002 - Math.random() * 0.008, ph: Math.random() * 6 });
+
+  openMenu('title');
+  requestAnimationFrame((t) => { last = t; requestAnimationFrame(frame); });
+}
+
+function common(dt) {
+  updateParticles(dt);
+  for (let i = G.texts.length - 1; i >= 0; i--) {
+    const t = G.texts[i];
+    t.t += dt; t.y += t.vy * dt; t.vy *= 1 - 2.2 * dt;
+    if (t.t >= t.life) G.texts.splice(i, 1);
+  }
+  if (G.banner && (G.banner.t += dt) >= G.banner.life) G.banner = null;
+  if (G.toast && (G.toast.t += dt) >= G.toast.life) G.toast = null;
+  if (G.flash > 0) G.flash = Math.max(0, G.flash - dt * 1.6);
+
+  // smooth camera follow with a slight look-ahead and decaying shake
+  const p = G.player, c = G.cam;
+  const tx = p.x + Math.cos(p.aim) * 26, ty = p.y - 20 + Math.sin(p.aim) * 18;
+  const k = 1 - Math.exp(-dt * 7);
+  c.x += (tx - c.x) * k; c.y += (ty - c.y) * k;
+  clampCamera();
+  if (c.shake > 0.05) {
+    c.sx = (Math.random() - 0.5) * 2 * c.shake;
+    c.sy = (Math.random() - 0.5) * 2 * c.shake;
+    c.shake *= Math.exp(-dt * 9);
+  } else { c.shake = 0; c.sx = 0; c.sy = 0; }
+}
+
+function viewBounds() {
+  const { w, h, zoom } = G.view;
+  const cx = G.cam.x, cy = G.cam.y;
+  return [cx - w / zoom / 2, cy - h / zoom / 2, cx + w / zoom / 2, cy + h / zoom / 2];
+}
+
+/** Zone names, fog of war and story beats; cheap, runs a few times a second. */
+function explore(dt) {
+  const p = G.player;
+  fogT += dt;
+  if (fogT < 0.2) return;
+  fogT = 0;
+  revealFog(p.x, p.y);
+  const z = zoneAt(p.x, p.y);
+  const id = world.id !== 'waste' ? world.id : z ? z.id : '';
+  if (id !== G.zone) {
+    G.zone = id;
+    if (z && !G.banner) banner(z.name, z.id === 'camp' ? 'Biztonságos hely – itt nem támadnak rád' : '', 2.4);
+    if (id) questEvent('zone', id);
+  }
+}
+
+function update(dt) {
+  for (const m of motes) {
+    m.x += (m.vx + Math.sin(G.time * 0.7 + m.ph) * 0.004) * dt;
+    m.y += m.vy * dt;
+    if (m.x > 1.05) m.x = -0.05;
+    if (m.y < -0.05) m.y = 1.05;
+  }
+  if (G.mode === 'play') {
+    G.time += dt;
+    const f = G.fade;
+    if (f) {
+      // frozen while the screen fades between areas
+      f.t += dt;
+      if (!f.done && f.t >= f.dur / 2) { f.done = true; switchArea(f.to, f.x, f.y); }
+      if (f.t >= f.dur) G.fade = null;
+      common(dt);
+      updateAudio(dt, false);
+      return;
+    }
+    updatePlayer(dt);
+    if (G.mode !== 'play' && G.mode !== 'dying') return; // an interaction opened a menu
+    updateSpells(dt);
+    updateEnemies(dt);
+    updateProjectiles(dt);
+    updatePet(dt);
+    updateDrops(dt);
+    updateSpawns(dt);
+    updateInteract();
+    explore(dt);
+    const [x0, y0, x1, y1] = viewBounds();
+    emitAreaFx(dt, x0, y0, x1, y1);
+    common(dt);
+    updateAudio(dt, G.player.flameOn);
+    if (G.pendingStory && G.mode === 'play') {
+      G.pendingStory.t -= dt;
+      if (G.pendingStory.t <= 0) { const id = G.pendingStory.id; G.pendingStory = null; if (!G.flags.outroSeen) { saveGame(); openMenu('story', id); } }
+    }
+    autosaveT += dt;
+    if (autosaveT > 30) { autosaveT = 0; saveGame(); }
+    uiT += dt;
+    if (uiT > 0.3) { uiT = 0; refreshTopbar(); }
+  } else if (G.mode === 'dying') {
+    const sdt = dt * 0.45; // slow motion on death
+    G.time += sdt;
+    common(sdt);
+    updateAudio(dt, false);
+    G.dyingT -= dt;
+    if (G.dyingT <= 0) { saveGame(); openMenu('death'); }
+  } else {
+    if (G.mode === 'title') { G.time += dt; const [x0, y0, x1, y1] = viewBounds(); emitAreaFx(dt, x0, y0, x1, y1); updateParticles(dt); }
+    updateAudio(dt, false);
+  }
+}
+
+/** Darkness with holes punched by the hero's light and every visible light source. */
+function drawDarkness(cx, cy, time) {
+  const { w, h, zoom } = G.view, p = G.player, g = lightCtx, k = LIGHT_SCALE;
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.globalCompositeOperation = 'source-over';
+  g.clearRect(0, 0, lightCv.width, lightCv.height);
+  g.fillStyle = `rgba(6,5,4,${world.dark})`;
+  g.fillRect(0, 0, lightCv.width, lightCv.height);
+  g.globalCompositeOperation = 'destination-out';
+  const hole = (wx, wy, r, strength) => {
+    const x = ((wx - cx) * zoom + w / 2) * k, y = ((wy - cy) * zoom + h / 2) * k, R = r * zoom * k;
+    if (x < -R || y < -R || x > lightCv.width + R || y > lightCv.height + R) return;
+    const gr = g.createRadialGradient(x, y, R * 0.08, x, y, R);
+    gr.addColorStop(0, `rgba(0,0,0,${strength})`);
+    gr.addColorStop(0.5, `rgba(0,0,0,${strength * 0.5})`);
+    gr.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = gr;
+    g.fillRect(x - R, y - R, R * 2, R * 2);
+  };
+  const flick = 1 + Math.sin(time * 9) * 0.012 + Math.sin(time * 23.7) * 0.008;
+  hole(p.x, p.y - 26, world.lightR * flick * (p.flameOn ? 1.1 : 1), 1);
+  for (const l of world.lights) {
+    if (!lightOn(l)) continue;
+    hole(l.x, l.y - l.h * 0.5, l.r * (1 + Math.sin(time * 8 + l.x) * 0.04), l.kind === 'rift' ? 0.75 : 0.95);
+  }
+  ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(lightCv, 0, 0, w, h);
+}
+
+function render() {
+  const { w, h, zoom, dpr } = G.view;
+  const p = G.player, cam = G.cam, time = G.time;
+  const cx = cam.x + cam.sx, cy = cam.y + cam.sy;
+  const setScreen = () => ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const setWorld = () => ctx.setTransform(dpr * zoom, 0, 0, dpr * zoom, dpr * (w / 2 - cx * zoom), dpr * (h / 2 - cy * zoom));
+
+  setScreen();
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.fillStyle = '#060504';
+  ctx.fillRect(0, 0, w, h);
+
+  // --- world: ground layer ---
+  setWorld();
+  const x0 = cx - w / zoom / 2, x1 = cx + w / zoom / 2, y0 = cy - h / zoom / 2, y1 = cy + h / zoom / 2;
+  drawGround(ctx, x0, y0, x1, y1);
+  drawSpellGround(ctx);
+  drawEnemyGround(ctx);
+
+  // --- world: y-sorted actors and props ---
+  sortList.length = 0;
+  for (const o of world.props) if (o.x > x0 - 170 && o.x < x1 + 170 && o.y > y0 - 20 && o.y < y1 + 300) sortList.push({ y: o.y, k: 0, o });
+  for (const o of G.enemies) if (o.x > x0 - 120 && o.x < x1 + 120 && o.y > y0 - 40 && o.y < y1 + 140) sortList.push({ y: o.y, k: 1, o });
+  for (const o of G.drops) if (o.x > x0 - 60 && o.x < x1 + 60 && o.y > y0 - 20 && o.y < y1 + 160) sortList.push({ y: o.y, k: 2, o });
+  for (const o of G.projectiles) sortList.push({ y: o.y, k: 3, o });
+  if (G.mode !== 'title') sortList.push({ y: p.y, k: 4, o: p });
+  for (const o of world.chests) if (o.x > x0 - 40 && o.x < x1 + 40 && o.y > y0 - 10 && o.y < y1 + 60) sortList.push({ y: o.y, k: 5, o });
+  for (const o of world.npcs) if (o.x > x0 - 40 && o.x < x1 + 40 && o.y > y0 - 30 && o.y < y1 + 110) sortList.push({ y: o.y, k: 6, o });
+  if (G.petEnt && G.mode !== 'title') sortList.push({ y: G.petEnt.y, k: 7, o: G.petEnt });
+  sortList.sort((a, b) => a.y - b.y);
+  for (const it of sortList) {
+    if (it.k === 0) drawProp(ctx, it.o);
+    else if (it.k === 1) drawEnemy(ctx, it.o, time);
+    else if (it.k === 2) drawDrop(ctx, it.o, time);
+    else if (it.k === 3) drawProjectile(ctx, it.o);
+    else if (it.k === 4) drawPlayer(ctx, it.o, time);
+    else if (it.k === 5) drawChest(ctx, it.o, time);
+    else if (it.k === 6) drawNpc(ctx, it.o, time);
+    else drawPet(ctx, time);
+  }
+  drawParticles(ctx, false);
+
+  // --- darkness: hero light radius + fires, torches, rifts, portals ---
+  setScreen();
+  const px = (p.x - cx) * zoom + w / 2, py = (p.y - 26 - cy) * zoom + h / 2;
+  const R = world.lightR * zoom * (p.flameOn ? 1.1 : 1);
+  drawDarkness(cx, cy, time);
+
+  ctx.globalCompositeOperation = 'lighter';
+  const wg = ctx.createRadialGradient(px, py, 0, px, py, R * 0.55);
+  wg.addColorStop(0, `rgba(255,160,80,${p.flameOn ? 0.16 : 0.09})`);
+  wg.addColorStop(1, 'rgba(255,160,80,0)');
+  ctx.fillStyle = wg;
+  ctx.fillRect(0, 0, w, h);
+
+  // --- additive glows (unaffected by darkness) ---
+  setWorld();
+  drawAreaGlow(ctx, x0, y0, x1, y1);
+  drawPetGlow(ctx);
+  drawParticles(ctx, true);
+  drawSpellAir(ctx);
+  if (p.levelFx > 0) {
+    const k = 1 - p.levelFx / 1.6;
+    ctx.strokeStyle = `rgba(255,220,120,${1 - k})`;
+    ctx.lineWidth = 8 * (1 - k) + 1;
+    ctx.beginPath(); ctx.ellipse(p.x, p.y, 20 + k * 220, (20 + k * 220) * 0.8, 0, 0, Math.PI * 2); ctx.stroke();
+    drawGlow(ctx, 'gold', p.x, p.y - 40, 120, (1 - k) * 0.8);
+  }
+
+  // --- screen space overlays ---
+  setScreen();
+  for (const m of motes) drawGlow(ctx, 'gold', m.x * w, m.y * h, m.s * 2.2, 0.16 + Math.sin(time * 1.5 + m.ph) * 0.08);
+  ctx.globalCompositeOperation = 'source-over';
+  const diag = Math.hypot(w, h) / 2;
+  const vg = ctx.createRadialGradient(w / 2, h / 2, diag * 0.55, w / 2, h / 2, diag);
+  vg.addColorStop(0, 'rgba(0,0,0,0)');
+  vg.addColorStop(1, 'rgba(0,0,0,0.82)');
+  ctx.fillStyle = vg;
+  ctx.fillRect(0, 0, w, h);
+
+  // blood-red warning when hurt / at low health
+  const low = G.mode === 'play' && p.hp < p.d.maxHp * 0.3 ? 0.25 + Math.sin(time * 5) * 0.1 : 0;
+  const hurt = Math.max(low, p.hurt * 1.4);
+  if (hurt > 0.01) {
+    const hg = ctx.createRadialGradient(w / 2, h / 2, diag * 0.4, w / 2, h / 2, diag);
+    hg.addColorStop(0, 'rgba(160,0,0,0)');
+    hg.addColorStop(1, `rgba(160,0,0,${Math.min(0.6, hurt)})`);
+    ctx.fillStyle = hg;
+    ctx.fillRect(0, 0, w, h);
+  }
+  if (G.flash > 0) {
+    ctx.fillStyle = `rgba(255,236,190,${Math.min(0.45, G.flash * 0.6)})`;
+    ctx.fillRect(0, 0, w, h);
+  }
+
+  drawHUD(ctx, time);
+
+  // area transition fade
+  if (G.fade) {
+    const f = G.fade, k = f.t / f.dur;
+    ctx.fillStyle = `rgba(4,3,2,${clamp(k < 0.5 ? k * 2.4 : (1 - k) * 2.4, 0, 1)})`;
+    ctx.fillRect(0, 0, w, h);
+  }
+}
+
+function frame(t) {
+  const raw = Math.max(0, (t - last) / 1000);
+  const dt = Math.min(0.05, raw);
+  last = t;
+  // adaptive resolution: if the average frame rate stays under ~45 FPS,
+  // render at a lower pixel density to keep the game fluid
+  if (raw < 0.25) { perfT += raw; perfN++; }
+  if (perfT >= 2) {
+    if (perfN / perfT < 45 && maxDpr > 1 && G.view.dpr > 1) { maxDpr = Math.max(1, maxDpr - 0.5); resize(); }
+    perfT = 0; perfN = 0;
+  }
+  update(dt);
+  render();
+  requestAnimationFrame(frame);
+}

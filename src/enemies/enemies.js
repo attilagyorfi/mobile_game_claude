@@ -1,0 +1,793 @@
+// Enemy types, aggro / leash behaviour, AI, combat resolution and procedural drawing.
+import { G, addText, shake, banner } from '../engine/state.js';
+import { TAU, rand, clamp } from '../engine/utils.js';
+import { emit, burst, drawGlow } from '../engine/particles.js';
+import { world, resolveColliders, pointBlocked, inCamp, CAMP, freeSpot } from '../world/world.js';
+import { damagePlayer, gainXp } from '../player/player.js';
+import { rollDrops } from '../loot/drops.js';
+import { questEvent } from '../quests/quests.js';
+import { damagePet, petGainXp } from '../pet/pet.js';
+import { sfx } from '../audio/audio.js';
+
+export const ENEMY_TYPES = {
+  skeleton: { name: 'Csontváz kóborló', hp: 42, speed: 72, dmg: 9, r: 13, h: 46, xp: 12, mass: 1, ai: 'skeleton' },
+  hound: { name: 'Pusztai véreb', hp: 30, speed: 128, dmg: 11, r: 13, h: 28, xp: 14, mass: 0.8, ai: 'hound' },
+  wraith: { name: 'Hamulidérc', hp: 28, speed: 78, dmg: 10, r: 13, h: 56, xp: 16, mass: 0.7, ai: 'wraith' },
+  scout: { name: 'Démoni felderítő', hp: 34, speed: 106, dmg: 10, r: 12, h: 42, xp: 15, mass: 0.8, ai: 'skeleton' },
+  boss: { name: 'A Puszta Őrzője', hp: 620, speed: 76, dmg: 20, r: 34, h: 104, xp: 260, mass: 8, ai: 'boss', boss: true },
+  malakor: { name: 'Malakor, a Dimenzió Hírnöke', hp: 1050, speed: 96, dmg: 24, r: 30, h: 126, xp: 900, mass: 10, ai: 'malakor', boss: true },
+};
+
+/**
+ * o: { elite, name, tag, variant, hpMul, pack, slot, aggro, patrol, summoned }
+ * Enemies start idle at their home position and only attack once the hero
+ * enters their aggro radius or damages them.
+ */
+export function spawnEnemy(type, x, y, L, o = {}) {
+  const T = ENEMY_TYPES[type];
+  const elite = !!o.elite;
+  const hp = T.hp * (1 + 0.22 * (L - 1)) * (elite ? 3 : 1) * (o.hpMul || 1);
+  const e = {
+    type, x, y, L, elite, boss: !!T.boss, tag: o.tag || null, variant: o.variant || null,
+    name: o.name || (elite ? `Elit ${T.name.toLowerCase()}` : T.name),
+    r: T.r * (elite ? 1.2 : 1), h: T.h * (elite ? 1.25 : 1), mass: T.mass * (elite ? 2 : 1),
+    maxHp: hp, hp,
+    speed: T.speed * rand(0.92, 1.08),
+    dmg: T.dmg * (1 + 0.12 * (L - 1)) * (elite ? 1.4 : 1),
+    xp: Math.round(T.xp * (1 + 0.15 * (L - 1)) * (elite ? 3 : 1)),
+    hx: x, hy: y, mode: 'idle', aggroR: o.aggro || (T.boss ? 340 : 300), leash: T.boss ? 640 : 780,
+    pack: o.pack || null, slot: o.slot || null, patrol: o.patrol || null, patrolI: 0,
+    wanderT: rand(0, 3), wx: x, wy: y, returnT: 0, target: null, tele: [], teleT: 1, summoned: !!o.summoned,
+    state: 'chase', t: 0, cd: rand(0.4, 1.6), cd2: 4.5, cd3: 6, cdm: 0,
+    kx: 0, ky: 0, slowT: 0, freezeT: 0, burnT: 0, burnDps: 0,
+    flash: 0, acc: 0, accT: 0, accCrit: false,
+    ph: rand(0, 6), face: 1, dirx: 0, diry: 0, hitDone: false,
+    spawnT: 0.6, strafe: Math.random() < 0.5 ? 1 : -1, dead: false,
+  };
+  G.enemies.push(e);
+  return e;
+}
+
+function aggro(e, alert = true) {
+  if (e.mode === 'aggro' || e.dead) return;
+  e.mode = 'aggro';
+  e.state = 'chase';
+  if (e.boss && G.boss !== e) {
+    G.boss = e;
+    banner(e.name.toUpperCase(), e.type === 'malakor' ? '„A te világod már az Uramé…”' : 'Felébredt', 3.4, '#d05cff');
+    sfx('boss');
+  }
+  // the rest of the pack joins the fight
+  if (alert && e.pack) for (const s of e.pack.slots) if (s.e && !s.e.dead && s.e !== e && Math.hypot(s.e.x - e.x, s.e.y - e.y) < 520) aggro(s.e, false);
+}
+
+function startReturn(e) {
+  e.mode = 'return';
+  e.returnT = 0;
+  e.state = 'chase';
+  e.tele.length = 0;
+  e.burnT = 0;
+  if (G.boss === e) G.boss = null;
+}
+
+// ---------- damage ----------
+
+export function damageEnemy(e, base, o = {}) {
+  if (e.dead) return;
+  const d = G.player.d;
+  let dmg = base, crit = false;
+  if (!o.raw) {
+    dmg = base * d.spellMult * (1 + (d.spellBonus[o.spell] || 0) / 100);
+    crit = Math.random() < d.crit;
+    if (crit) dmg *= 1.8;
+  }
+  dmg *= rand(0.92, 1.08);
+  e.hp -= dmg;
+  e.flash = 0.12;
+  if (e.mode !== 'aggro') aggro(e);
+  if (o.tick) {
+    // channelled damage is summed up and shown a few times per second
+    e.acc += dmg;
+    if (crit) e.accCrit = true;
+  } else {
+    addText(e.x, e.y - e.h, Math.round(dmg) + (crit ? '!' : ''), crit ? '#ffe14a' : o.raw ? '#bfe3ff' : '#ffffff', o.raw ? 13 : 15, crit);
+    if (crit) { shake(5); sfx('crit'); } else sfx('hit');
+  }
+  if (o.knock && !e.boss) {
+    const k = (o.knock * (o.raw ? 1 : d.knockMult)) / e.mass;
+    e.kx += Math.cos(o.angle) * k;
+    e.ky += Math.sin(o.angle) * k;
+  }
+  if (e.hp <= 0) killEnemy(e);
+}
+
+function flushAcc(e) {
+  if (e.acc <= 0) return;
+  addText(e.x, e.y - e.h, Math.round(e.acc) + (e.accCrit ? '!' : ''), e.accCrit ? '#ffe14a' : '#ffb054', 14, e.accCrit);
+  if (e.accCrit) { shake(2.5); sfx('crit'); } else sfx('hit');
+  e.acc = 0; e.accT = 0; e.accCrit = false;
+}
+
+function killEnemy(e) {
+  e.dead = true;
+  flushAcc(e);
+  if (e.slot) { e.slot.e = null; e.slot.deadAt = G.time; }
+  const cy = e.y - e.h * 0.45;
+  if (e.boss) {
+    if (G.boss === e) G.boss = null;
+    G.run.bossKills++;
+    burst('dark', e.x, cy, 60, 420, 1.4, 16, 10, 1.5);
+    burst('fire', e.x, cy, 40, 320, 1.0, 14, 10, 2);
+    burst('bone', e.x, cy, 30, 300, 1.0, 5, 0, 2, 500);
+    shake(14);
+    G.flash = 0.6;
+    if (e.type === 'malakor') {
+      banner('MALAKOR ELBUKOTT', 'A Hírnök hangja még visszhangzik…', 4, '#ffd84a');
+      G.pendingStory = { id: 'outro', t: 3.4 };
+      for (const o of G.enemies) if (o.summoned && !o.dead) o.hp = 0, o.dead = true;
+    } else banner('AZ ŐRZŐ ELBUKOTT', e.name, 4, '#ffd84a');
+    sfx('boom'); sfx('level');
+    G.projectiles.length = 0;
+    if (e.tag) G.flags[e.tag] = true;
+  } else {
+    const kind = e.type === 'skeleton' ? 'bone' : e.type === 'wraith' ? 'dark' : 'blood';
+    burst(kind, e.x, cy, 14, 190, 0.6, 5, 0, 2.5, e.type === 'wraith' ? -80 : 420);
+    burst('smoke', e.x, cy, 5, 50, 0.7, 12, 18, 1.5, -30);
+    if (e.elite) { burst('gold', e.x, cy, 18, 220, 0.8, 6); G.run.elites++; }
+    sfx('enemyDie');
+  }
+  G.run.kills++;
+  questEvent('kill', e);
+  rollDrops(e);
+  petGainXp(e.xp);
+  gainXp(e.xp);
+}
+
+// ---------- projectiles ----------
+
+function shoot(x, y, angle, speed, dmg, r = 8) {
+  G.projectiles.push({ x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, r, dmg, life: 4.5 });
+}
+
+export function updateProjectiles(dt) {
+  const p = G.player, pet = G.petEnt;
+  const arr = G.projectiles;
+  for (let i = arr.length - 1; i >= 0; i--) {
+    const b = arr[i];
+    b.x += b.vx * dt; b.y += b.vy * dt; b.life -= dt;
+    if (Math.random() < dt * 30) emit('dark', b.x, b.y - 18, rand(-15, 15), rand(-15, 15), 0.4, b.r, -6);
+    let gone = b.life <= 0 || pointBlocked(b.x, b.y, 2) || inCamp(b.x, b.y);
+    if (!gone && Math.hypot(b.x - p.x, b.y - p.y) < b.r + p.r) {
+      // a dash passes through projectiles (i-frames), anything else is a hit
+      if (p.dashT > 0) continue;
+      damagePlayer(b.dmg, b.x, b.y);
+      gone = true;
+    }
+    if (!gone && pet && pet.hp > 0 && pet.id !== 'owl' && Math.hypot(b.x - pet.x, b.y - pet.y) < b.r + pet.r) { damagePet(b.dmg); gone = true; }
+    if (gone) {
+      burst('dark', b.x, b.y - 18, 6, 80, 0.3, 6);
+      arr[i] = arr[arr.length - 1];
+      arr.pop();
+    }
+  }
+}
+
+export function drawProjectile(ctx, b) {
+  ctx.save(); ctx.translate(b.x, b.y); ctx.scale(1, 0.4); drawGlow(ctx, 'shadow', 0, 0, b.r * 1.4, 0.8); ctx.restore();
+  ctx.fillStyle = '#14081f';
+  ctx.beginPath(); ctx.arc(b.x, b.y - 18, b.r * 0.75, 0, TAU); ctx.fill();
+  ctx.globalCompositeOperation = 'lighter';
+  drawGlow(ctx, 'dark', b.x, b.y - 18, b.r * 2.4, 0.9);
+  ctx.globalCompositeOperation = 'source-over';
+}
+
+// ---------- AI ----------
+
+function move(e, ux, uy, sp, dt) {
+  e.x += ux * sp * dt;
+  e.y += uy * sp * dt;
+  if (Math.abs(ux) > 0.15) e.face = ux > 0 ? 1 : -1;
+}
+
+/** Damage whatever the enemy is attacking (the hero or the pet). */
+function hit(target, dmg, x, y) {
+  if (target === G.player) return damagePlayer(dmg, x, y);
+  damagePet(dmg);
+  return true;
+}
+
+function slamBlast(e, p, mult) {
+  for (const c of e.tele) {
+    if (Math.hypot(p.x - c.x, p.y - c.y) < c.r + p.r * 0.5) hit(p, e.dmg * mult, c.x, c.y);
+    burst('dark', c.x, c.y - 8, 34, 360, 0.8, 14, 14, 2.5);
+    burst('ember', c.x, c.y - 8, 16, 280, 0.9, 6, 0, 2, 200);
+    emit('white', c.x, c.y - 8, 0, 0, 0.2, c.r * 0.7, 0);
+  }
+  e.tele.length = 0;
+  shake(9); sfx('slam');
+}
+
+const AI = {
+  // p is the current target (hero or pet); ux,uy the unit vector towards it; d the distance
+  skeleton(e, dt, sp, p, ux, uy, d) {
+    const reach = e.r + p.r + 12;
+    const wind = e.type === 'scout' ? 0.32 : 0.42;
+    if (e.state === 'windup') {
+      e.t -= dt;
+      if (e.t <= 0) {
+        if (d < reach + 14) hit(p, e.dmg, e.x, e.y);
+        e.state = 'chase'; e.cd = e.type === 'scout' ? 0.7 : 0.9;
+      }
+      return;
+    }
+    e.cd -= dt;
+    if (d < reach && e.cd <= 0) { e.state = 'windup'; e.t = wind; e.face = ux > 0 ? 1 : -1; return; }
+    if (d > reach - 6) move(e, ux, uy, sp, dt);
+  },
+
+  hound(e, dt, sp, p, ux, uy, d) {
+    if (e.state === 'windup') {
+      e.t -= dt; e.face = ux > 0 ? 1 : -1;
+      if (e.t <= 0) { e.state = 'charge'; e.t = 0.55; e.dirx = ux; e.diry = uy; e.hitDone = false; }
+      return;
+    }
+    if (e.state === 'charge') {
+      e.t -= dt;
+      move(e, e.dirx, e.diry, 440 * (e.slowT > 0 ? 0.5 : 1), dt);
+      if (Math.random() < dt * 40) emit('dust', e.x, e.y - 4, 0, 0, 0.4, 8, 10);
+      if (!e.hitDone && d < e.r + p.r + 6) { e.hitDone = hit(p, e.dmg, e.x, e.y) || p.dashT > 0; }
+      if (e.t <= 0) { e.state = 'recover'; e.t = 0.5; }
+      return;
+    }
+    if (e.state === 'recover') { e.t -= dt; if (e.t <= 0) { e.state = 'chase'; e.cd = rand(1.4, 2.4); } return; }
+    e.cd -= dt;
+    if (d < 250 && d > 60 && e.cd <= 0) { e.state = 'windup'; e.t = 0.45; return; }
+    if (d > 170) move(e, ux, uy, sp, dt);
+    else {
+      // circle the target while the charge is on cooldown
+      const k = d < 110 ? -0.5 : 0.15;
+      const vx = -uy * e.strafe + ux * k, vy = ux * e.strafe + uy * k;
+      const l = Math.hypot(vx, vy) || 1;
+      move(e, vx / l, vy / l, sp * 0.8, dt);
+    }
+  },
+
+  wraith(e, dt, sp, p, ux, uy, d) {
+    e.face = ux > 0 ? 1 : -1;
+    if (e.state === 'cast') {
+      e.t -= dt;
+      if (e.t <= 0) {
+        shoot(e.x + ux * 14, e.y + uy * 14, Math.atan2(uy, ux), 175, e.dmg);
+        sfx('shoot');
+        e.state = 'chase'; e.cd = rand(2.0, 2.8);
+      }
+      return;
+    }
+    e.cd -= dt;
+    if (d < 430 && e.cd <= 0) { e.state = 'cast'; e.t = 0.55; return; }
+    if (d > 300) move(e, ux, uy, sp, dt);
+    else if (d < 190) move(e, -ux, -uy, sp, dt);
+    else move(e, -uy * e.strafe, ux * e.strafe, sp * 0.5, dt);
+  },
+
+  boss(e, dt, sp, p, ux, uy, d) {
+    const reach = e.r + p.r + 22;
+    if (e.state === 'windup') {
+      e.t -= dt;
+      if (e.t <= 0) {
+        if (d < reach + 34) hit(p, e.dmg, e.x, e.y);
+        burst('dust', e.x + e.face * 46, e.y, 12, 130, 0.5, 12, 14, 2);
+        shake(5); sfx('slam');
+        e.state = 'chase'; e.cd = 1.0;
+      }
+      return;
+    }
+    if (e.state === 'slam') {
+      // telegraphed area attack on the target's position
+      e.t -= dt;
+      if (e.t <= 0) { slamBlast(e, p, 1.7); e.state = 'chase'; e.cd2 = rand(5.5, 7); }
+      return;
+    }
+    e.cd -= dt; e.cd2 -= dt; e.cd3 -= dt;
+    if (e.cd2 <= 0 && d < 560) {
+      e.state = 'slam'; e.t = e.teleT = 1.2; e.tele = [{ x: p.x, y: p.y, r: 150 }]; e.face = ux > 0 ? 1 : -1;
+      sfx('boss');
+      return;
+    }
+    if (e.hp < e.maxHp * 0.5 && e.cd3 <= 0) {
+      // enraged: ring of dark bolts
+      const n = 14, off = Math.random() * TAU;
+      for (let i = 0; i < n; i++) shoot(e.x, e.y, off + (i / n) * TAU, 150, e.dmg * 0.6, 9);
+      burst('dark', e.x, e.y - 50, 20, 200, 0.5, 10);
+      sfx('shoot');
+      e.cd3 = 7.5;
+    }
+    if (d < reach && e.cd <= 0) { e.state = 'windup'; e.t = 0.65; e.face = ux > 0 ? 1 : -1; return; }
+    if (d > reach - 8) move(e, ux, uy, sp, dt);
+  },
+
+  // Chapter boss: bolt fans, triple slam, blink + nova, demon reinforcements
+  malakor(e, dt, sp, p, ux, uy, d) {
+    e.face = ux > 0 ? 1 : -1;
+    if (e.state === 'cast') {
+      e.t -= dt;
+      if (e.t <= 0) {
+        const base = Math.atan2(uy, ux);
+        for (let i = -2; i <= 2; i++) shoot(e.x, e.y, base + i * 0.2, 240, e.dmg * 0.7, 9);
+        sfx('shoot');
+        e.state = 'chase'; e.cd = rand(1.8, 2.6);
+      }
+      return;
+    }
+    if (e.state === 'slam') {
+      e.t -= dt;
+      if (e.t <= 0) { slamBlast(e, p, 1.6); e.state = 'chase'; e.cd2 = rand(6, 8); }
+      return;
+    }
+    if (e.state === 'blink') {
+      e.t -= dt;
+      if (e.t <= 0) {
+        burst('dark', e.x, e.y - 60, 30, 260, 0.6, 12);
+        let nx = e.x, ny = e.y;
+        for (let i = 0; i < 10; i++) {
+          const a = Math.random() * TAU, r = rand(210, 300);
+          nx = p.x + Math.cos(a) * r; ny = p.y + Math.sin(a) * r;
+          if (Math.hypot(nx - e.hx, ny - e.hy) < 330 && !pointBlocked(nx, ny, 30)) break;
+          nx = e.hx; ny = e.hy;
+        }
+        e.x = nx; e.y = ny;
+        burst('dark', e.x, e.y - 60, 30, 260, 0.6, 12);
+        const n = 16, off = Math.random() * TAU;
+        for (let i = 0; i < n; i++) shoot(e.x, e.y, off + (i / n) * TAU, 165, e.dmg * 0.55, 9);
+        sfx('lightning');
+        e.state = 'chase'; e.cd3 = rand(9, 12);
+      }
+      return;
+    }
+    if (e.state === 'windup') {
+      e.t -= dt;
+      if (e.t <= 0) { if (d < e.r + p.r + 50) hit(p, e.dmg, e.x, e.y); shake(4); sfx('slam'); e.state = 'chase'; e.cdm = 1.4; }
+      return;
+    }
+    e.cd -= dt; e.cd2 -= dt; e.cd3 -= dt; e.cdm -= dt;
+    const frac = e.hp / e.maxHp;
+    if ((!e.s1 && frac < 0.66) || (!e.s2 && frac < 0.33)) {
+      if (!e.s1) e.s1 = true; else e.s2 = true;
+      for (let i = 0; i < 3; i++) {
+        const [sx, sy] = freeSpot(e.x, e.y, 150, 14);
+        const s = spawnEnemy('scout', sx, sy, Math.max(1, e.L - 1), { summoned: true });
+        s.mode = 'aggro'; s.hx = e.hx; s.hy = e.hy;
+        burst('dark', sx, sy - 20, 12, 120, 0.5, 9);
+      }
+      banner('„Jöjjetek, gyermekeim!”', '', 2, '#d05cff');
+      sfx('wave');
+    }
+    if (e.cd3 <= 0) { e.state = 'blink'; e.t = 0.5; return; }
+    if (e.cd2 <= 0 && d < 620) {
+      e.state = 'slam'; e.t = e.teleT = 1.25;
+      const a0 = Math.random() * TAU;
+      e.tele = [{ x: p.x, y: p.y, r: 130 }, { x: p.x + Math.cos(a0) * 200, y: p.y + Math.sin(a0) * 200, r: 120 }, { x: p.x - Math.cos(a0) * 200, y: p.y - Math.sin(a0) * 200, r: 120 }];
+      sfx('boss');
+      return;
+    }
+    if (e.cd <= 0 && d < 540) { e.state = 'cast'; e.t = 0.55; return; }
+    if (d < e.r + p.r + 26 && e.cdm <= 0) { e.state = 'windup'; e.t = 0.5; return; }
+    if (d > 250) move(e, ux, uy, sp, dt);
+    else if (d < 140) move(e, -ux, -uy, sp * 0.8, dt);
+    else move(e, -uy * e.strafe, ux * e.strafe, sp * 0.45, dt);
+  },
+};
+
+function idleAI(e, dt, p, dp) {
+  // slow wandering around the home spot, or walking a patrol route
+  e.wanderT -= dt;
+  if (e.wanderT <= 0) {
+    e.wanderT = rand(2, 5);
+    if (e.patrol) {
+      e.patrolI = (e.patrolI + 1) % e.patrol.length;
+      e.wx = e.patrol[e.patrolI][0] + (e.hx - e.patrol[0][0]); e.wy = e.patrol[e.patrolI][1] + (e.hy - e.patrol[0][1]);
+      e.wanderT = 14;
+    } else if (!e.boss) { e.wx = e.hx + rand(-55, 55); e.wy = e.hy + rand(-55, 55); }
+  }
+  const dx = e.wx - e.x, dy = e.wy - e.y, d = Math.hypot(dx, dy);
+  if (d > 8) { move(e, dx / d, dy / d, e.speed * (e.patrol ? 0.5 : 0.3), dt); e.walking = true; } else { e.walking = false; if (e.patrol) e.wanderT = Math.min(e.wanderT, 1.5); }
+  if (e.hp < e.maxHp) e.hp = Math.min(e.maxHp, e.hp + e.maxHp * 0.1 * dt);
+  if (dp < e.aggroR && !p.dead && !inCamp(p.x, p.y)) aggro(e);
+}
+
+function returnAI(e, dt, p, dp) {
+  const dx = e.hx - e.x, dy = e.hy - e.y, d = Math.hypot(dx, dy);
+  e.returnT += dt;
+  e.hp = Math.min(e.maxHp, e.hp + e.maxHp * 0.3 * dt);
+  if (d < 16 || e.returnT > 7) {
+    if (d >= 16) { e.x = e.hx; e.y = e.hy; }
+    e.mode = 'idle'; e.wx = e.hx; e.wy = e.hy; e.s1 = e.s2 = false;
+    return;
+  }
+  move(e, dx / d, dy / d, e.speed * 1.6, dt);
+  if (e.returnT > 1.2 && dp < e.aggroR * 0.6 && !p.dead && !inCamp(p.x, p.y) && Math.hypot(p.x - e.hx, p.y - e.hy) < e.leash) aggro(e);
+}
+
+const active = [];
+
+export function updateEnemies(dt) {
+  const p = G.player, pet = G.petEnt;
+  const list = G.enemies;
+  const waste = world.id === 'waste';
+  active.length = 0;
+  for (let i = 0; i < list.length; i++) {
+    const e = list[i];
+    if (e.dead) continue;
+    const dxp = p.x - e.x, dyp = p.y - e.y;
+    const dp = Math.hypot(dxp, dyp) || 0.001;
+    // far away idle enemies sleep: no AI, no collision work
+    if (e.mode === 'idle' && dp > 1500 && e.spawnT <= 0) continue;
+    active.push(e);
+    e.ph += dt * 6;
+    if (e.flash > 0) e.flash -= dt;
+    if (e.spawnT > 0) e.spawnT -= dt;
+    if (e.burnT > 0) {
+      e.burnT -= dt;
+      const b = e.burnDps * dt;
+      e.hp -= b; e.acc += b;
+      if (Math.random() < dt * 10) emit('fire', e.x + rand(-8, 8), e.y - rand(6, e.h), 0, -50, 0.4, 6, 4);
+      if (e.hp <= 0) { killEnemy(e); continue; }
+    }
+    if (e.acc > 0) { e.accT += dt; if (e.accT >= 0.32) flushAcc(e); }
+    e.x += e.kx * dt; e.y += e.ky * dt;
+    const decay = Math.exp(-9 * dt);
+    e.kx *= decay; e.ky *= decay;
+
+    if (e.freezeT > 0) {
+      e.freezeT -= dt;
+    } else if (e.spawnT <= 0.2) {
+      if (e.mode === 'idle') idleAI(e, dt, p, dp);
+      else if (e.mode === 'return') returnAI(e, dt, p, dp);
+      else {
+        const dh = Math.hypot(e.x - e.hx, e.y - e.hy);
+        if (p.dead || inCamp(p.x, p.y, 10) || dp > 780 || (dh > e.leash && dp > 300)) startReturn(e);
+        else {
+          // target: the hero, unless the pet is much closer or a golem taunts
+          let tg = p, tx = dxp, ty = dyp, td = dp;
+          if (pet && pet.hp > 0) {
+            const px = pet.x - e.x, py = pet.y - e.y, pd = Math.hypot(px, py) || 0.001;
+            if ((pet.id === 'golem' && pd < 270) || pd < dp * 0.55) { tg = pet; tx = px; ty = py; td = pd; }
+          }
+          let sp = e.speed;
+          if (e.slowT > 0) { e.slowT -= dt; sp *= 0.45; }
+          AI[ENEMY_TYPES[e.type].ai](e, dt, sp, tg, tx / td, ty / td, td);
+        }
+      }
+    }
+    if (e.type === 'wraith' || e.type === 'malakor') { e.x = clamp(e.x, 30, world.w - 30); e.y = clamp(e.y, 40, world.h - 30); if (world.grid) resolveColliders(e, e.r * 0.5); }
+    else resolveColliders(e, e.r * 0.7);
+    // the camp is a sanctuary: nothing hostile may enter
+    if (waste) {
+      const cx = e.x - CAMP.x, cy = e.y - CAMP.y, cd = Math.hypot(cx, cy) || 1;
+      if (cd < CAMP.r + 46) {
+        e.x = CAMP.x + (cx / cd) * (CAMP.r + 46); e.y = CAMP.y + (cy / cd) * (CAMP.r + 46);
+        if (e.mode === 'aggro') startReturn(e);
+      }
+    }
+  }
+  // soft separation so packs do not stack on one spot
+  for (let i = 0; i < active.length; i++) {
+    const a = active[i];
+    if (a.dead) continue;
+    for (let j = i + 1; j < active.length; j++) {
+      const b = active[j];
+      if (b.dead) continue;
+      const dx = b.x - a.x, dy = b.y - a.y, min = a.r + b.r;
+      if (dx > min || dx < -min || dy > min || dy < -min) continue;
+      const d = Math.hypot(dx, dy) || 0.01;
+      if (d >= min) continue;
+      const push = (min - d) / d;
+      const wa = b.mass / (a.mass + b.mass), wb = 1 - wa;
+      a.x -= dx * push * wa; a.y -= dy * push * wa;
+      b.x += dx * push * wb; b.y += dy * push * wb;
+    }
+  }
+  // compact the array
+  let w = 0;
+  for (let i = 0; i < list.length; i++) if (!list[i].dead) list[w++] = list[i];
+  list.length = w;
+}
+
+// ---------- drawing ----------
+
+/** Telegraphed area attacks of bosses, drawn on the ground layer. */
+export function drawEnemyGround(ctx) {
+  for (const e of G.enemies) {
+    if (!e.tele.length || e.state !== 'slam') continue;
+    const k = 1 - e.t / e.teleT;
+    ctx.fillStyle = `rgba(190,40,200,${0.12 + k * 0.2})`;
+    ctx.strokeStyle = `rgba(230,90,255,${0.5 + k * 0.4})`;
+    ctx.lineWidth = 3;
+    for (const c of e.tele) {
+      ctx.beginPath(); ctx.ellipse(c.x, c.y, c.r, c.r * 0.95, 0, 0, TAU); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(c.x, c.y, c.r * k, c.r * 0.95 * k, 0, 0, TAU); ctx.stroke();
+    }
+  }
+}
+
+function drawScout(ctx, e) {
+  const f = e.face, sw = e.state === 'windup' || e.freezeT > 0 || (e.mode === 'idle' && !e.walking) ? 0 : Math.sin(e.ph * 1.5);
+  const skin = '#8a2418', dark = '#1a0806';
+  ctx.scale(f, 1);
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  // bat wings
+  const flap = Math.sin(e.ph * 2) * 4;
+  ctx.fillStyle = '#3a0e0c'; ctx.strokeStyle = dark; ctx.lineWidth = 1.2;
+  ctx.beginPath(); ctx.moveTo(-4, -28); ctx.lineTo(-22, -40 + flap); ctx.lineTo(-18, -28); ctx.lineTo(-24, -22 + flap); ctx.lineTo(-8, -20); ctx.closePath(); ctx.fill(); ctx.stroke();
+  // legs
+  ctx.strokeStyle = dark; ctx.lineWidth = 4.4;
+  ctx.beginPath(); ctx.moveTo(-3, -14); ctx.lineTo(-5 + sw * 5, -7); ctx.lineTo(-3 + sw * 5, 0); ctx.moveTo(3, -14); ctx.lineTo(5 - sw * 5, -7); ctx.lineTo(4 - sw * 5, 0); ctx.stroke();
+  // hunched body
+  ctx.fillStyle = skin; ctx.lineWidth = 1.4;
+  ctx.beginPath(); ctx.ellipse(1, -22, 8.5, 11, 0.25, 0, TAU); ctx.fill(); ctx.stroke();
+  // spear arm
+  const thrust = e.state === 'windup' ? (1 - e.t / 0.32) * 12 - 6 : sw * 2;
+  ctx.strokeStyle = '#2a1a12'; ctx.lineWidth = 2.4;
+  ctx.beginPath(); ctx.moveTo(-8 + thrust, -18); ctx.lineTo(24 + thrust, -27); ctx.stroke();
+  ctx.fillStyle = '#b9b2a4';
+  ctx.beginPath(); ctx.moveTo(24 + thrust, -30); ctx.lineTo(33 + thrust, -29.5); ctx.lineTo(25 + thrust, -24.5); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = dark; ctx.lineWidth = 3.6;
+  ctx.beginPath(); ctx.moveTo(4, -27); ctx.lineTo(9 + thrust * 0.5, -21); ctx.stroke();
+  // horned head
+  ctx.fillStyle = skin; ctx.lineWidth = 1.4;
+  ctx.beginPath(); ctx.arc(6, -35, 7, 0, TAU); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#d8cdb0';
+  ctx.beginPath(); ctx.moveTo(1, -40); ctx.lineTo(-2, -49); ctx.lineTo(5, -42); ctx.moveTo(9, -41); ctx.lineTo(14, -49); ctx.lineTo(12, -39); ctx.fill();
+  ctx.fillStyle = dark; ctx.fillRect(7, -32, 5, 1.6);
+  ctx.globalCompositeOperation = 'lighter';
+  drawGlow(ctx, 'gold', 8.5, -36.5, 3.6, 1);
+  ctx.globalCompositeOperation = 'source-over';
+}
+
+function drawMalakor(ctx, e, time) {
+  const f = e.face, bobY = -10 + Math.sin(time * 2.4) * 4;
+  const casting = e.state === 'cast' || e.state === 'slam' || e.state === 'blink';
+  if (e.state === 'blink') ctx.globalAlpha *= clamp(e.t / 0.5, 0.15, 1);
+  ctx.translate(0, bobY);
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  // rotating rift halo behind the head
+  ctx.save(); ctx.translate(0, -104); ctx.rotate(time * 0.8);
+  ctx.strokeStyle = 'rgba(220,100,255,0.85)'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.ellipse(0, 0, 30, 30, 0, 0, TAU); ctx.stroke();
+  for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU; ctx.beginPath(); ctx.moveTo(Math.cos(a) * 30, Math.sin(a) * 30); ctx.lineTo(Math.cos(a) * 42, Math.sin(a) * 42); ctx.stroke(); }
+  ctx.restore();
+  // long robe dissolving into smoke
+  const gr = ctx.createLinearGradient(0, -100, 0, 8);
+  gr.addColorStop(0, '#2a1438'); gr.addColorStop(0.65, '#140a1c'); gr.addColorStop(1, 'rgba(20,10,28,0)');
+  ctx.fillStyle = gr;
+  ctx.beginPath(); ctx.moveTo(-16, -92); ctx.lineTo(16, -92); ctx.bezierCurveTo(22, -50, 26, -30, 30, -6);
+  for (let i = 0; i <= 8; i++) ctx.lineTo(30 - i * 7.5, (i % 2 ? -8 : 6) + Math.sin(time * 5 + i) * 3);
+  ctx.bezierCurveTo(-26, -30, -22, -50, -16, -92); ctx.fill();
+  // armoured shoulders and rune chest
+  ctx.fillStyle = '#3d3542'; ctx.strokeStyle = '#0a060d'; ctx.lineWidth = 2;
+  for (const s of [-1, 1]) { ctx.beginPath(); ctx.moveTo(s * 8, -94); ctx.lineTo(s * 30, -98); ctx.lineTo(s * 34, -82); ctx.lineTo(s * 14, -78); ctx.closePath(); ctx.fill(); ctx.stroke(); }
+  const pulse = 0.7 + Math.sin(time * 5) * 0.3;
+  ctx.fillStyle = `rgba(255,70,120,${pulse})`;
+  ctx.beginPath(); ctx.ellipse(0, -74, 5, 8, 0, 0, TAU); ctx.fill();
+  // clawed arms
+  const lift = casting ? -34 : 0;
+  ctx.strokeStyle = '#0a060d'; ctx.lineWidth = 8;
+  ctx.beginPath(); ctx.moveTo(f * 26, -88); ctx.lineTo(f * 40, -66 + lift * 0.5); ctx.lineTo(f * 46, -52 + lift); ctx.moveTo(-f * 26, -88); ctx.lineTo(-f * 38, -64 + lift * 0.3); ctx.lineTo(-f * 36, -44 + lift * 0.6); ctx.stroke();
+  ctx.strokeStyle = '#4a3a55'; ctx.lineWidth = 5; ctx.stroke();
+  // masked, crowned head
+  ctx.fillStyle = '#cfc5a8'; ctx.strokeStyle = '#0a060d'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(-10, -112); ctx.lineTo(10, -112); ctx.lineTo(8, -96); ctx.lineTo(0, -88); ctx.lineTo(-8, -96); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#1b0f22';
+  ctx.beginPath(); ctx.moveTo(-12, -110); ctx.lineTo(-17, -132); ctx.lineTo(-7, -118); ctx.lineTo(0, -136); ctx.lineTo(7, -118); ctx.lineTo(17, -132); ctx.lineTo(12, -110); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#0a060d'; ctx.fillRect(-7, -106, 5, 3); ctx.fillRect(2, -106, 5, 3);
+  ctx.globalCompositeOperation = 'lighter';
+  drawGlow(ctx, 'dark', -4.5, -104.5, 6, 1); drawGlow(ctx, 'dark', 4.5, -104.5, 6, 1);
+  drawGlow(ctx, 'dark', 0, -74, 22 + pulse * 8, 0.8);
+  if (casting) drawGlow(ctx, 'dark', f * 46, -52 + lift, 22, 1);
+  ctx.globalCompositeOperation = 'source-over';
+}
+
+function drawSkeleton(ctx, e) {
+  const f = e.face, sw = e.state === 'windup' || e.freezeT > 0 || (e.mode === 'idle' && !e.walking) ? 0 : Math.sin(e.ph);
+  const bone = '#d9d1b8', dark = '#191410';
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = dark; ctx.lineWidth = 5;
+  ctx.beginPath(); ctx.moveTo(-3, -17); ctx.lineTo(-4 + sw * 5, 0); ctx.moveTo(3, -17); ctx.lineTo(4 - sw * 5, 0); ctx.moveTo(0, -17); ctx.lineTo(0, -33); ctx.stroke();
+  ctx.strokeStyle = bone; ctx.lineWidth = 2.6;
+  ctx.beginPath(); ctx.moveTo(-3, -17); ctx.lineTo(-4 + sw * 5, 0); ctx.moveTo(3, -17); ctx.lineTo(4 - sw * 5, 0); ctx.moveTo(0, -17); ctx.lineTo(0, -33); ctx.stroke();
+  // ribs
+  ctx.lineWidth = 2;
+  for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.moveTo(-6.5, -30 + i * 4); ctx.quadraticCurveTo(0, -27 + i * 4, 6.5, -30 + i * 4); ctx.stroke(); }
+  ctx.fillStyle = bone; ctx.fillRect(-4, -19, 8, 3);
+  // back arm
+  ctx.beginPath(); ctx.moveTo(-f * 6, -32); ctx.lineTo(-f * 9, -22 + sw * 3); ctx.stroke();
+  // sword arm: raised during the wind-up
+  const raise = e.state === 'windup' ? -1.9 + (1 - e.t / 0.42) * 2.4 : 0.5 + sw * 0.3;
+  const hx = f * 6 + Math.cos(raise) * 10 * f, hy = -32 + Math.sin(raise) * 10;
+  ctx.beginPath(); ctx.moveTo(f * 6, -32); ctx.lineTo(hx, hy); ctx.stroke();
+  ctx.strokeStyle = '#8a7460'; ctx.lineWidth = 2.6;
+  ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(hx + Math.cos(raise - 0.5) * 19 * f, hy + Math.sin(raise - 0.5) * 19); ctx.stroke();
+  // skull
+  ctx.fillStyle = bone; ctx.strokeStyle = dark; ctx.lineWidth = 1.2;
+  ctx.beginPath(); ctx.arc(f * 1.5, -40, 7.5, 0, TAU); ctx.fill(); ctx.stroke();
+  ctx.fillRect(f * 1.5 - 4, -36, 8, 5); ctx.strokeRect(f * 1.5 - 4, -36, 8, 5);
+  ctx.fillStyle = dark;
+  ctx.beginPath(); ctx.ellipse(f * 1.5 - 2.8, -40.5, 2, 2.4, 0, 0, TAU); ctx.ellipse(f * 1.5 + 3, -40.5, 2, 2.4, 0, 0, TAU); ctx.fill();
+  ctx.fillStyle = '#ff4326';
+  ctx.fillRect(f * 1.5 - 3.3 + f * 0.6, -41, 1.2, 1.2); ctx.fillRect(f * 1.5 + 2.5 + f * 0.6, -41, 1.2, 1.2);
+}
+
+function drawHound(ctx, e) {
+  const f = e.face;
+  const run = e.state === 'charge' ? Math.sin(e.ph * 3) : e.state === 'windup' || e.freezeT > 0 || (e.mode === 'idle' && !e.walking) ? 0 : Math.sin(e.ph * 1.6);
+  const crouch = e.state === 'windup' ? 3 : 0;
+  const stretch = e.state === 'charge' ? 1.2 : 1;
+  ctx.scale(f, 1);
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = '#1c0f0c'; ctx.lineWidth = 3.6;
+  ctx.beginPath();
+  ctx.moveTo(-10, -9 + crouch); ctx.lineTo(-12 - run * 6, 0);
+  ctx.moveTo(-6, -9 + crouch); ctx.lineTo(-5 + run * 6, 0);
+  ctx.moveTo(8, -9 + crouch); ctx.lineTo(7 - run * 6, 0);
+  ctx.moveTo(12, -9 + crouch); ctx.lineTo(14 + run * 6, 0);
+  ctx.stroke();
+  // tail
+  ctx.lineWidth = 2.4;
+  ctx.beginPath(); ctx.moveTo(-15, -13 + crouch); ctx.quadraticCurveTo(-24, -20 + crouch, -22, -26 + crouch + run * 2); ctx.stroke();
+  // body
+  ctx.fillStyle = '#4a221b'; ctx.strokeStyle = '#150a08'; ctx.lineWidth = 1.4;
+  ctx.beginPath(); ctx.ellipse(0, -13 + crouch, 16 * stretch, 8, 0, 0, TAU); ctx.fill(); ctx.stroke();
+  // spine spikes
+  ctx.fillStyle = '#1c0f0c';
+  for (let i = -2; i <= 2; i++) { ctx.beginPath(); ctx.moveTo(i * 5 - 2, -20 + crouch); ctx.lineTo(i * 5 - 1, -26 + crouch); ctx.lineTo(i * 5 + 2, -20 + crouch); ctx.fill(); }
+  // head, snout, fangs
+  ctx.fillStyle = '#5a2a20';
+  ctx.beginPath(); ctx.arc(17 * stretch, -17 + crouch, 7.5, 0, TAU); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(20 * stretch, -20 + crouch); ctx.lineTo(30 * stretch, -15 + crouch); ctx.lineTo(20 * stretch, -11 + crouch); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(13 * stretch, -22 + crouch); ctx.lineTo(12 * stretch, -30 + crouch); ctx.lineTo(18 * stretch, -23 + crouch); ctx.fill();
+  ctx.fillStyle = '#efe6cf';
+  ctx.beginPath(); ctx.moveTo(24 * stretch, -13 + crouch); ctx.lineTo(25 * stretch, -9 + crouch); ctx.lineTo(26.5 * stretch, -13.5 + crouch); ctx.fill();
+  ctx.globalCompositeOperation = 'lighter';
+  drawGlow(ctx, 'ember', 19 * stretch, -19 + crouch, e.state === 'windup' ? 7 : 4.5, 1);
+  ctx.globalCompositeOperation = 'source-over';
+}
+
+function drawWraith(ctx, e, time) {
+  const f = e.face, bobY = -8 + Math.sin(time * 3 + e.ph) * 3;
+  ctx.translate(0, bobY);
+  // tattered robe fading out towards the hem
+  const gr = ctx.createLinearGradient(0, -52, 0, 4);
+  gr.addColorStop(0, '#77706a'); gr.addColorStop(0.6, '#4b4541'); gr.addColorStop(1, 'rgba(60,54,50,0)');
+  ctx.fillStyle = gr;
+  ctx.beginPath();
+  ctx.moveTo(0, -54);
+  ctx.bezierCurveTo(12, -52, 12, -34, 15, -10);
+  for (let i = 0; i <= 6; i++) {
+    const x = 15 - i * 5;
+    ctx.lineTo(x, (i % 2 ? -10 : 2) + Math.sin(time * 5 + i + e.ph) * 2.5);
+  }
+  ctx.bezierCurveTo(-12, -34, -12, -52, 0, -54);
+  ctx.fill();
+  // hood opening and ember eyes
+  ctx.fillStyle = '#0c0a0a';
+  ctx.beginPath(); ctx.ellipse(f * 2, -41, 7, 8.5, 0, 0, TAU); ctx.fill();
+  // wispy arms
+  ctx.strokeStyle = '#5d5651'; ctx.lineWidth = 3; ctx.lineCap = 'round';
+  const reach = e.state === 'cast' ? 16 : 9;
+  ctx.beginPath(); ctx.moveTo(f * 8, -32); ctx.quadraticCurveTo(f * 14, -28, f * reach + f * 4, -30 + Math.sin(time * 4) * 2); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(-f * 8, -32); ctx.quadraticCurveTo(-f * 13, -24, -f * 11, -18); ctx.stroke();
+  ctx.globalCompositeOperation = 'lighter';
+  drawGlow(ctx, 'fire', f * 2 - 2.6, -42, 3.4, 1);
+  drawGlow(ctx, 'fire', f * 2 + 3, -42, 3.4, 1);
+  if (e.state === 'cast') drawGlow(ctx, 'dark', f * (reach + 6), -30, 8 + (1 - e.t / 0.55) * 9, 1);
+  ctx.globalCompositeOperation = 'source-over';
+}
+
+function drawBoss(ctx, e, time) {
+  const f = e.face, sw = e.state === 'chase' && e.freezeT <= 0 && (e.mode !== 'idle' || e.walking) ? Math.sin(e.ph * 0.7) : 0;
+  const rift = e.variant === 'rift';
+  const stone = rift ? '#33263f' : '#34302c', stoneL = rift ? '#7a5a96' : '#5b544c', dark = '#0d0b0a';
+  const slam = e.state === 'slam', wind = e.state === 'windup';
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  // legs
+  ctx.strokeStyle = dark; ctx.lineWidth = 17;
+  ctx.beginPath(); ctx.moveTo(-13, -30); ctx.lineTo(-15 + sw * 7, -3); ctx.moveTo(13, -30); ctx.lineTo(15 - sw * 7, -3); ctx.stroke();
+  ctx.strokeStyle = stone; ctx.lineWidth = 13;
+  ctx.beginPath(); ctx.moveTo(-13, -30); ctx.lineTo(-15 + sw * 7, -3); ctx.moveTo(13, -30); ctx.lineTo(15 - sw * 7, -3); ctx.stroke();
+  // back arm
+  const up = slam ? -1 : 0;
+  ctx.strokeStyle = dark; ctx.lineWidth = 16;
+  ctx.beginPath(); ctx.moveTo(-f * 26, -70); ctx.lineTo(-f * 38, -46 + up * 50 - sw * 4); ctx.stroke();
+  ctx.strokeStyle = stone; ctx.lineWidth = 12; ctx.stroke();
+  // hunched torso of cracked stone plates
+  ctx.fillStyle = stone; ctx.strokeStyle = dark; ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.moveTo(-22, -28); ctx.lineTo(-32, -66); ctx.lineTo(-20, -84); ctx.lineTo(20, -84); ctx.lineTo(32, -66); ctx.lineTo(22, -28);
+  ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.strokeStyle = stoneL; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(-28, -62); ctx.lineTo(-8, -56); ctx.lineTo(-12, -34); ctx.moveTo(28, -62); ctx.lineTo(8, -56); ctx.lineTo(12, -34); ctx.moveTo(-18, -80); ctx.lineTo(18, -80); ctx.stroke();
+  // glowing rune heart
+  const pulse = 0.7 + Math.sin(time * 4) * 0.3;
+  ctx.strokeStyle = `rgba(220,90,255,${pulse})`; ctx.lineWidth = 2.5;
+  ctx.beginPath(); ctx.moveTo(0, -72); ctx.lineTo(-7, -60); ctx.lineTo(0, -46); ctx.lineTo(7, -60); ctx.closePath(); ctx.moveTo(0, -72); ctx.lineTo(0, -46); ctx.stroke();
+  // club arm
+  let ang = 0.9 + sw * 0.15;
+  if (wind) ang = -2.2 + (1 - e.t / 0.65) * 3.0;
+  if (slam) ang = -1.75 + Math.sin(time * 30) * 0.05;
+  const sx = f * 26, sy = -70;
+  const hx = sx + Math.cos(ang) * 30 * f, hy = sy + Math.sin(ang) * 30;
+  ctx.strokeStyle = dark; ctx.lineWidth = 17;
+  ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(hx, hy); ctx.stroke();
+  ctx.strokeStyle = stone; ctx.lineWidth = 13; ctx.stroke();
+  const cx = hx + Math.cos(ang - 0.3) * 44 * f, cy = hy + Math.sin(ang - 0.3) * 44;
+  ctx.strokeStyle = dark; ctx.lineWidth = 9;
+  ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(cx, cy); ctx.stroke();
+  ctx.strokeStyle = '#b9ae90'; ctx.lineWidth = 6; ctx.stroke();
+  ctx.fillStyle = '#cfc5a8'; ctx.strokeStyle = dark; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(cx, cy, 11, 0, TAU); ctx.fill(); ctx.stroke();
+  // horned skull head
+  const hxh = f * 4, hyh = -94;
+  ctx.strokeStyle = dark; ctx.lineWidth = 8;
+  ctx.beginPath();
+  ctx.moveTo(hxh - 11, hyh - 6); ctx.quadraticCurveTo(hxh - 34, hyh - 12, hxh - 30, hyh - 36);
+  ctx.moveTo(hxh + 11, hyh - 6); ctx.quadraticCurveTo(hxh + 34, hyh - 12, hxh + 30, hyh - 36);
+  ctx.stroke();
+  ctx.strokeStyle = '#a89c80'; ctx.lineWidth = 4.5; ctx.stroke();
+  ctx.fillStyle = '#c4b99c'; ctx.strokeStyle = dark; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.ellipse(hxh, hyh, 14, 15, 0, 0, TAU); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.rect(hxh - 8, hyh + 8, 16, 10); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = dark;
+  ctx.beginPath(); ctx.ellipse(hxh - 5.5 + f, hyh - 1, 4, 5, 0.2, 0, TAU); ctx.ellipse(hxh + 5.5 + f, hyh - 1, 4, 5, -0.2, 0, TAU); ctx.fill();
+  for (let i = -2; i <= 2; i++) ctx.fillRect(hxh + i * 3 - 0.5, hyh + 10, 1, 7);
+  ctx.globalCompositeOperation = 'lighter';
+  drawGlow(ctx, 'dark', hxh - 5.5 + f, hyh - 1, 7, 1);
+  drawGlow(ctx, 'dark', hxh + 5.5 + f, hyh - 1, 7, 1);
+  drawGlow(ctx, 'dark', 0, -60, 20 + pulse * 6, 0.7);
+  if (slam) drawGlow(ctx, 'dark', cx, cy, 30, 1);
+  ctx.globalCompositeOperation = 'source-over';
+}
+
+export function drawEnemy(ctx, e, time) {
+  ctx.save();
+  ctx.translate(e.x, e.y);
+  ctx.save(); ctx.scale(1, 0.4); drawGlow(ctx, 'shadow', 0, 0, e.r * 1.7, 0.95); ctx.restore();
+  if (e.elite) {
+    // elites: pulsing golden-violet aura on the ground
+    ctx.save(); ctx.scale(1, 0.45); ctx.globalCompositeOperation = 'lighter';
+    drawGlow(ctx, 'gold', 0, 0, e.r * 2.4 + Math.sin(time * 5) * 3, 0.5); drawGlow(ctx, 'dark', 0, 0, e.r * 3, 0.45);
+    ctx.restore();
+  }
+  if (e.spawnT > 0) ctx.globalAlpha = clamp(1 - e.spawnT / 0.6, 0.05, 1);
+  else if (e.mode === 'return') ctx.globalAlpha = 0.6;
+  ctx.save();
+  if (e.elite) ctx.scale(1.25, 1.25);
+  if (e.type === 'skeleton') drawSkeleton(ctx, e);
+  else if (e.type === 'hound') drawHound(ctx, e);
+  else if (e.type === 'wraith') drawWraith(ctx, e, time);
+  else if (e.type === 'scout') drawScout(ctx, e);
+  else if (e.type === 'malakor') drawMalakor(ctx, e, time);
+  else drawBoss(ctx, e, time);
+  ctx.restore();
+  // status overlays
+  const cy = -e.h * 0.5;
+  if (e.freezeT > 0) {
+    ctx.fillStyle = 'rgba(150,215,255,0.5)'; ctx.strokeStyle = 'rgba(220,245,255,0.9)'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(-e.r - 4, 2); ctx.lineTo(-e.r, cy - 6); ctx.lineTo(-3, -e.h - 4); ctx.lineTo(e.r, cy - 10); ctx.lineTo(e.r + 5, 2); ctx.closePath(); ctx.fill(); ctx.stroke();
+  } else if (e.slowT > 0) {
+    ctx.globalCompositeOperation = 'lighter';
+    drawGlow(ctx, 'frost', 0, cy, e.r * 1.8, 0.4);
+    ctx.globalCompositeOperation = 'source-over';
+  }
+  if (e.flash > 0) {
+    ctx.globalCompositeOperation = 'lighter';
+    drawGlow(ctx, 'white', 0, cy, e.h * 0.6, Math.min(1, e.flash * 7));
+    ctx.globalCompositeOperation = 'source-over';
+  }
+  // small health bar once damaged
+  if (!e.boss && e.hp < e.maxHp) {
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = 'rgba(0,0,0,0.7)'; ctx.fillRect(-15, -e.h - 9, 30, 4);
+    ctx.fillStyle = e.elite ? '#e0b030' : '#c0221e'; ctx.fillRect(-14, -e.h - 8, 28 * clamp(e.hp / e.maxHp, 0, 1), 2);
+  }
+  ctx.restore();
+}

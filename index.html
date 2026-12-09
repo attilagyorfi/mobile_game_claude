@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <title>Kies Puszta</title>
+  <meta name="claude:search" content="Kies Puszta is a playable dark fantasy action RPG for phones in landscape, in Hungarian: chapter one of a story about the last four-armed mage. You explore a large open map with a safe camp, a burnt village, a dead forest, a rift crater and two caves, talk to three camp characters, follow a four-part main quest and side quests, open chests, close dimension rifts and fight the boss Malakor. It has four spells, levels, attribute and skill points, random loot, a minimap with fog of war, buyable companion pets (ember wolf, rune owl, stone golem) and local saving. Top-down hack and slash, ARPG, dungeon crawler style game." />
+  <meta name="description" content="Kies Puszta – sötét fantasy akció-RPG mobilra, négykezű varázslóval." />
+  <meta name="theme-color" content="#0a0807" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="./icon-192.png" />
+  <link rel="stylesheet" href="./src/style.css" />
+</head>
+<body>
+  <div id="app">
+    <div id="stage">
+      <canvas id="game"></canvas>
+
+      <div id="topbar" class="hidden">
+        <button data-menu="stats" aria-label="Karakterlap" title="Karakterlap">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="7.5" r="4"/><path d="M4 21c0-5 3.5-8 8-8s8 3 8 8z"/></svg>
+        </button>
+        <button data-menu="spells" aria-label="Varázskönyv" title="Varázskönyv">
+          <svg viewBox="0 0 24 24"><path d="M3 5c3-1.5 6-1.5 9 .5 3-2 6-2 9-.5v14c-3-1.5-6-1.5-9 .5-3-2-6-2-9-.5z"/><path class="ln" d="M12 5.5v14"/></svg>
+        </button>
+        <button data-menu="equip" aria-label="Felszerelés" title="Felszerelés">
+          <svg viewBox="0 0 24 24"><path d="M8 7V5a4 4 0 0 1 8 0v2h3l1.5 14h-17L5 7z"/><path class="ln" d="M9.5 7V5.2a2.5 2.5 0 0 1 5 0V7"/></svg>
+        </button>
+        <button data-menu="quests" aria-label="Küldetésnapló" title="Küldetésnapló">
+          <svg viewBox="0 0 24 24"><path d="M6 3h11l2 2v16H6z"/><path class="ln" d="M9 8h7M9 12h7M9 16h4"/></svg>
+        </button>
+        <button data-menu="pet" class="hidden" aria-label="Varázsállat" title="Varázsállat">
+          <svg viewBox="0 0 24 24"><ellipse cx="12" cy="16" rx="5.5" ry="4.5"/><circle cx="5.5" cy="10.5" r="2.3"/><circle cx="9.5" cy="6" r="2.3"/><circle cx="14.5" cy="6" r="2.3"/><circle cx="18.5" cy="10.5" r="2.3"/></svg>
+        </button>
+        <button data-menu="pause" aria-label="Szünet és mentés" title="Szünet / Mentés">
+          <svg viewBox="0 0 24 24"><rect x="5" y="4" width="5" height="16" rx="1"/><rect x="14" y="4" width="5" height="16" rx="1"/></svg>
+        </button>
+      </div>
+
+      <div id="overlay" class="hidden"><div id="panel" class="panel"></div></div>
+
+      <div id="rotate">
+        <div>
+          <svg viewBox="0 0 48 48" aria-hidden="true"><rect x="16" y="6" width="16" height="30" rx="3"/><path d="M8 34a18 18 0 0 0 14 10M40 34a18 18 0 0 1-8 8"/></svg>
+          <p>Fordítsd el a telefont fekvő helyzetbe a legjobb élményért.</p>
+          <button id="rotate-ok">Folytatás álló módban</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

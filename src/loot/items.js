@@ -1,0 +1,66 @@
+// Item (relic) generation: 4 slots, 3 rarities, random affixes.
+import { rand, randInt, pick } from '../engine/utils.js';
+
+export const SLOTS = ['ring', 'amulet', 'cloak', 'wand'];
+export const SLOT_NAMES = { ring: 'Gyűrű', amulet: 'Amulett', cloak: 'Köpeny', wand: 'Pálca' };
+export const RARITY = {
+  common: { name: 'Közönséges', color: '#e6e2d8', affixes: [1, 1], mul: 0.8, sell: 8 },
+  magic: { name: 'Mágikus', color: '#6fa8ff', affixes: [2, 2], mul: 1.0, sell: 22 },
+  rare: { name: 'Ritka', color: '#ffd84a', affixes: [3, 4], mul: 1.3, sell: 55 },
+};
+export const BAG_MAX = 12;
+
+// key -> { label formatter, value range by item level, name prefix }
+const AFFIXES = {
+  str: { fmt: (v) => `+${v} Erő`, min: (l) => 1 + l * 0.4, max: (l) => 3 + l * 0.7, prefix: 'Erős' },
+  int: { fmt: (v) => `+${v} Intelligencia`, min: (l) => 1 + l * 0.4, max: (l) => 3 + l * 0.7, prefix: 'Bölcs' },
+  vit: { fmt: (v) => `+${v} Életerő`, min: (l) => 1 + l * 0.4, max: (l) => 3 + l * 0.7, prefix: 'Szívós' },
+  dex: { fmt: (v) => `+${v} Ügyesség`, min: (l) => 1 + l * 0.4, max: (l) => 3 + l * 0.7, prefix: 'Fürge' },
+  hp: { fmt: (v) => `+${v} Max HP`, min: (l) => 10 + l * 4, max: (l) => 22 + l * 6, prefix: 'Vérvörös' },
+  mana: { fmt: (v) => `+${v} Max Mana`, min: (l) => 8 + l * 3, max: (l) => 18 + l * 5, prefix: 'Azúr' },
+  flame: { fmt: (v) => `+${v}% Tűzcsóva sebzés`, min: (l) => 6 + l * 0.5, max: (l) => 13 + l, prefix: 'Parázsló', spell: true },
+  lightning: { fmt: (v) => `+${v}% Villámlánc sebzés`, min: (l) => 6 + l * 0.5, max: (l) => 13 + l, prefix: 'Viharos', spell: true },
+  frost: { fmt: (v) => `+${v}% Fagyhullám sebzés`, min: (l) => 6 + l * 0.5, max: (l) => 13 + l, prefix: 'Dermesztő', spell: true },
+  hellfire: { fmt: (v) => `+${v}% Pokoltűz sebzés`, min: (l) => 6 + l * 0.5, max: (l) => 13 + l, prefix: 'Pokoli', spell: true },
+  crit: { fmt: (v) => `+${v}% Kritikus esély`, min: () => 2, max: (l) => 4 + l * 0.2, prefix: 'Éles' },
+  speed: { fmt: (v) => `+${v}% Mozgási sebesség`, min: () => 3, max: (l) => 6 + l * 0.15, prefix: 'Szélsebes' },
+  hpRegen: { fmt: (v) => `+${v} HP-regeneráció / mp`, min: () => 1, max: (l) => 2 + l * 0.25, prefix: 'Éltető' },
+  manaRegen: { fmt: (v) => `+${v} Mana-regeneráció / mp`, min: () => 1, max: (l) => 2 + l * 0.25, prefix: 'Sugárzó' },
+};
+const AFFIX_KEYS = Object.keys(AFFIXES);
+const SPELL_KEYS = AFFIX_KEYS.filter((k) => AFFIXES[k].spell);
+const SUFFIXES = ['a Hamvak Öröksége', 'a Puszta Átka', 'az Őrző Könnye', 'a Négy Kéz Titka', 'a Csontok Éneke', 'a Kihunyt Nap'];
+
+let nextId = 1;
+
+export function rollRarity(bonus = 0) {
+  const r = Math.random();
+  if (r < 0.1 + bonus) return 'rare';
+  if (r < 0.4 + bonus * 2) return 'magic';
+  return 'common';
+}
+
+export function generateItem(ilvl, rarity = rollRarity()) {
+  const R = RARITY[rarity];
+  const slot = pick(SLOTS);
+  const count = randInt(R.affixes[0], R.affixes[1]);
+  const keys = [];
+  // wands always carry a spell damage bonus, cloaks lean defensive
+  if (slot === 'wand') keys.push(pick(SPELL_KEYS));
+  if (slot === 'cloak' && Math.random() < 0.7) keys.push(pick(['hp', 'vit', 'str', 'hpRegen']));
+  while (keys.length < count) {
+    const k = pick(AFFIX_KEYS);
+    if (!keys.includes(k)) keys.push(k);
+  }
+  const affixes = keys.slice(0, count).map((k) => {
+    const A = AFFIXES[k];
+    const v = Math.max(1, Math.round(rand(A.min(ilvl), A.max(ilvl)) * R.mul));
+    return { k, v };
+  });
+  let name = `${AFFIXES[affixes[0].k].prefix} ${SLOT_NAMES[slot]}`;
+  if (rarity === 'rare') name += ` – ${pick(SUFFIXES)}`;
+  return { id: `${Date.now().toString(36)}-${nextId++}`, slot, rarity, ilvl, name, affixes };
+}
+
+export const describeAffix = (a) => (AFFIXES[a.k] ? AFFIXES[a.k].fmt(a.v) : '');
+export const sellValue = (item) => Math.round(RARITY[item.rarity].sell * (1 + item.ilvl * 0.2));

@@ -1,0 +1,190 @@
+// Ground loot: health/mana orbs, gold, potions and relic items.
+import { G, addText, toast } from '../engine/state.js';
+import { TAU, rand, randInt } from '../engine/utils.js';
+import { burst, drawGlow } from '../engine/particles.js';
+import { generateItem, rollRarity, RARITY, BAG_MAX } from './items.js';
+import { sfx } from '../audio/audio.js';
+import { qState, questEvent } from '../quests/quests.js';
+
+export function spawnDrop(kind, x, y, data) {
+  G.drops.push({ kind, x, y, vx: rand(-90, 90), vy: rand(-90, 90), z: 0, vz: rand(150, 230), t: 0, data });
+}
+
+/** Called when an enemy dies. */
+export function rollDrops(e) {
+  const L = e.L;
+  // quest drop: creature essence from stronger monsters (Míra's side quest)
+  if (L >= 4 && qState('p1') === 'active' && Math.random() < (e.elite || e.boss ? 1 : 0.3)) spawnDrop('essence', e.x, e.y);
+  if (e.boss) {
+    spawnDrop('item', e.x, e.y, generateItem(L + 1, 'rare')); // guaranteed Rare
+    if (e.type === 'malakor') { spawnDrop('item', e.x, e.y, generateItem(L + 2, 'rare')); for (let i = 0; i < 8; i++) spawnDrop('gold', e.x, e.y, randInt(25, 45)); }
+    spawnDrop('manapotion', e.x, e.y);
+    spawnDrop('item', e.x, e.y, generateItem(L + 1, 'magic'));
+    for (let i = 0; i < 6; i++) spawnDrop('gold', e.x, e.y, randInt(12, 24) + L * 3);
+    spawnDrop('potion', e.x, e.y);
+    spawnDrop('potion', e.x, e.y);
+    spawnDrop('hp', e.x, e.y);
+    spawnDrop('mana', e.x, e.y);
+    return;
+  }
+  if (e.elite) {
+    for (let i = 0; i < 3; i++) spawnDrop('gold', e.x, e.y, randInt(8, 16) + L * 2);
+    spawnDrop('item', e.x, e.y, generateItem(L, Math.random() < 0.35 ? 'rare' : 'magic'));
+    if (Math.random() < 0.5) spawnDrop(Math.random() < 0.5 ? 'potion' : 'manapotion', e.x, e.y);
+    return;
+  }
+  const r = Math.random();
+  if (r < 0.13) spawnDrop('hp', e.x, e.y);
+  else if (r < 0.26) spawnDrop('mana', e.x, e.y);
+  if (Math.random() < 0.45) spawnDrop('gold', e.x, e.y, Math.round(randInt(3, 8) * (1 + 0.2 * L)));
+  if (Math.random() < 0.045) spawnDrop('potion', e.x, e.y);
+  else if (Math.random() < 0.03) spawnDrop('manapotion', e.x, e.y);
+  if (Math.random() < 0.1) spawnDrop('item', e.x, e.y, generateItem(L, rollRarity(Math.min(0.08, L * 0.008))));
+}
+
+export function updateDrops(dt) {
+  const p = G.player;
+  const arr = G.drops;
+  for (let i = arr.length - 1; i >= 0; i--) {
+    const d = arr[i];
+    d.t += dt;
+    // little pop-out arc
+    if (d.z > 0 || d.vz > 0) {
+      d.z += d.vz * dt; d.vz -= 700 * dt;
+      d.x += d.vx * dt; d.y += d.vy * dt;
+      if (d.z <= 0) { d.z = 0; d.vz = 0; }
+    }
+    const dx = p.x - d.x, dy = p.y - d.y;
+    const dist = Math.hypot(dx, dy) || 1;
+    const magnetic = d.kind === 'gold' || d.kind === 'hp' || d.kind === 'mana' || d.kind === 'essence';
+    if (magnetic && d.t > 0.45 && dist < 130) {
+      d.x += (dx / dist) * 420 * dt;
+      d.y += (dy / dist) * 420 * dt;
+    }
+    let taken = false;
+    if (d.t > 0.4 && dist < 30) {
+      if (d.kind === 'hp') {
+        const v = Math.round(p.d.maxHp * 0.18);
+        p.hp = Math.min(p.d.maxHp, p.hp + v);
+        addText(p.x, p.y - 66, `+${v}`, '#ff6a6a', 14);
+        burst('heal', p.x, p.y - 24, 8, 80, 0.5, 6);
+        sfx('orb'); taken = true;
+      } else if (d.kind === 'mana') {
+        const v = Math.round(p.d.maxMana * 0.22);
+        p.mana = Math.min(p.d.maxMana, p.mana + v);
+        addText(p.x, p.y - 66, `+${v}`, '#6f9dff', 14);
+        burst('mana', p.x, p.y - 24, 8, 80, 0.5, 6);
+        sfx('orb'); taken = true;
+      } else if (d.kind === 'gold') {
+        p.gold += d.data;
+        addText(p.x, p.y - 60, `+${d.data} arany`, '#ffd84a', 13);
+        sfx('gold'); taken = true;
+      } else if (d.kind === 'potion') {
+        if (p.potions < 9) { p.potions++; addText(p.x, p.y - 66, '+1 ital', '#ff8a8a', 14); sfx('potion'); taken = true; }
+      } else if (d.kind === 'manapotion') {
+        if (p.manaPotions < 9) { p.manaPotions++; addText(p.x, p.y - 66, '+1 mana ital', '#8ab4ff', 14); sfx('potion'); taken = true; }
+      } else if (d.kind === 'essence') {
+        addText(p.x, p.y - 66, 'Lényesszencia', '#8fe0a0', 14);
+        burst('heal', p.x, p.y - 24, 10, 90, 0.5, 6);
+        sfx('orb'); questEvent('essence'); taken = true;
+      } else if (d.kind === 'item') {
+        if (p.bag.length < BAG_MAX) {
+          p.bag.push(d.data);
+          addText(p.x, p.y - 70, d.data.name, RARITY[d.data.rarity].color, 14);
+          burst('gold', d.x, d.y - 10, 10, 90, 0.5, 5);
+          sfx('item'); taken = true;
+        } else toast('A táska megtelt – adj el vagy cserélj tárgyat');
+      }
+    }
+    const maxAge = d.kind === 'item' || d.kind === 'essence' ? 180 : 45;
+    if (taken || d.t > maxAge) { arr[i] = arr[arr.length - 1]; arr.pop(); }
+  }
+}
+
+function slotIcon(ctx, slot, color) {
+  ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = 2.4; ctx.lineCap = 'round';
+  if (slot === 'ring') {
+    ctx.beginPath(); ctx.ellipse(0, 0, 6, 5, 0, 0, TAU); ctx.stroke();
+    ctx.beginPath(); ctx.arc(0, -6, 2.6, 0, TAU); ctx.fill();
+  } else if (slot === 'amulet') {
+    ctx.beginPath(); ctx.arc(0, -4, 6, Math.PI * 0.1, Math.PI * 0.9, true); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, -1); ctx.lineTo(4, 4); ctx.lineTo(0, 8); ctx.lineTo(-4, 4); ctx.closePath(); ctx.fill();
+  } else if (slot === 'cloak') {
+    ctx.beginPath(); ctx.moveTo(-4, -8); ctx.lineTo(4, -8); ctx.lineTo(8, 7); ctx.lineTo(3, 4); ctx.lineTo(0, 8); ctx.lineTo(-3, 4); ctx.lineTo(-8, 7); ctx.closePath(); ctx.fill();
+  } else {
+    ctx.beginPath(); ctx.moveTo(-6, 8); ctx.lineTo(5, -5); ctx.stroke();
+    ctx.beginPath(); ctx.arc(6, -7, 3.2, 0, TAU); ctx.fill();
+  }
+}
+
+export function drawDrop(ctx, d, time) {
+  const bob = d.z > 0 ? -d.z : -6 - Math.sin(time * 4 + d.x) * 3;
+  ctx.save();
+  ctx.translate(d.x, d.y);
+  ctx.save(); ctx.scale(1, 0.4); drawGlow(ctx, 'shadow', 0, 0, 10, 0.8); ctx.restore();
+  ctx.translate(0, bob);
+  if (d.kind === 'hp' || d.kind === 'mana') {
+    const hp = d.kind === 'hp';
+    ctx.fillStyle = hp ? '#d8262a' : '#2a56e0';
+    ctx.beginPath(); ctx.arc(0, -4, 6.5, 0, TAU); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.6)';
+    ctx.beginPath(); ctx.arc(-2, -6.5, 2, 0, TAU); ctx.fill();
+    ctx.globalCompositeOperation = 'lighter';
+    drawGlow(ctx, hp ? 'heal' : 'mana', 0, -4, 17, 0.9);
+  } else if (d.kind === 'gold') {
+    ctx.fillStyle = '#8a6a1c';
+    ctx.beginPath(); ctx.ellipse(0, 0, 6, 3.4, 0, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#ffd24a';
+    ctx.beginPath(); ctx.ellipse(0, -1.5, 6, 3.4, 0, 0, TAU); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(4, -4.5, 5, 2.8, 0, 0, TAU); ctx.fill();
+    ctx.globalCompositeOperation = 'lighter';
+    drawGlow(ctx, 'gold', 1, -3, 12, 0.5);
+  } else if (d.kind === 'potion') {
+    ctx.fillStyle = '#c0221e'; ctx.strokeStyle = '#e8dcc0'; ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.arc(0, -4, 6, 0, TAU); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#e8dcc0'; ctx.fillRect(-2.2, -14, 4.4, 5);
+    ctx.fillStyle = '#6b4a2a'; ctx.fillRect(-2.6, -16, 5.2, 2.6);
+    ctx.globalCompositeOperation = 'lighter';
+    drawGlow(ctx, 'heal', 0, -4, 13, 0.5);
+  } else if (d.kind === 'manapotion') {
+    ctx.fillStyle = '#2446c8'; ctx.strokeStyle = '#e8dcc0'; ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.arc(0, -4, 6, 0, TAU); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#e8dcc0'; ctx.fillRect(-2.2, -14, 4.4, 5);
+    ctx.fillStyle = '#6b4a2a'; ctx.fillRect(-2.6, -16, 5.2, 2.6);
+    ctx.globalCompositeOperation = 'lighter';
+    drawGlow(ctx, 'mana', 0, -4, 13, 0.5);
+  } else if (d.kind === 'essence') {
+    ctx.fillStyle = '#bff5c8';
+    ctx.beginPath(); ctx.moveTo(0, -13); ctx.quadraticCurveTo(6, -6, 0, 1); ctx.quadraticCurveTo(-6, -6, 0, -13); ctx.fill();
+    ctx.globalCompositeOperation = 'lighter';
+    drawGlow(ctx, 'heal', 0, -6, 20 + Math.sin(time * 5) * 3, 0.9);
+  } else {
+    const col = RARITY[d.data.rarity].color;
+    ctx.fillStyle = 'rgba(10,8,8,0.75)';
+    ctx.beginPath(); ctx.arc(0, -4, 11, 0, TAU); ctx.fill();
+    ctx.save(); ctx.translate(0, -4); slotIcon(ctx, d.data.slot, col); ctx.restore();
+    // name label
+    if (d.z <= 0) {
+      ctx.font = '600 11px Georgia, serif';
+      ctx.textAlign = 'center';
+      const w = ctx.measureText(d.data.name).width + 10;
+      ctx.fillStyle = 'rgba(8,6,6,0.75)';
+      ctx.fillRect(-w / 2, -33, w, 15);
+      ctx.fillStyle = col;
+      ctx.fillText(d.data.name, 0, -22);
+    }
+    ctx.globalCompositeOperation = 'lighter';
+    const kind = d.data.rarity === 'rare' ? 'gold' : d.data.rarity === 'magic' ? 'mana' : 'white';
+    drawGlow(ctx, kind, 0, -4, 20, 0.55);
+    if (d.data.rarity === 'rare') {
+      // light pillar marks rare loot
+      const gr = ctx.createLinearGradient(0, -150, 0, 0);
+      gr.addColorStop(0, 'rgba(255,216,74,0)'); gr.addColorStop(1, 'rgba(255,216,74,0.5)');
+      ctx.fillStyle = gr; ctx.fillRect(-3, -150, 6, 150);
+    }
+  }
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.restore();
+}
+
+export { slotIcon };
