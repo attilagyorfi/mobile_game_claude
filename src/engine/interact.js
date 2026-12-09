@@ -80,9 +80,15 @@ export function updateInteract() {
   };
   for (const c of a.chests) if (!G.chestsOpened[c.id]) offer(c.x, c.y, 62, 'Kinyitás', () => openChest(c));
   for (const n of a.npcs) if (!n.when || n.when(G.flags)) offer(n.x, n.y, 70, 'Beszélgetés', () => G.hooks.openMenu('dialog', n.id));
+  if (a.riftGate) offer(a.riftGate.x, a.riftGate.y + 8, 74, 'Dimenzió-hasadékok', () => {
+    if (G.flags.xarthul) G.hooks.openMenu('riftgate');
+    else { toast('A kapu néma. Csak akkor nyílik meg, ha az Űr Ura elbukott.', 2.8); sfx('deny'); }
+  });
   if (a.waypoint) offer(a.waypoint.x, a.waypoint.y, 78, 'Útpont', () => G.hooks.openMenu('waypoint'));
   for (const q of a.relics || []) if (!G.flags[q.flag]) offer(q.x, q.y, 72, q.label, () => takeRelic(q));
   for (const pt of a.portals) {
+    if (pt.when && !pt.when(G.flags)) continue;
+    if (pt.act) { offer(pt.x, pt.y, pt.r, pt.label, pt.act); continue; }
     offer(pt.x, pt.y, pt.r, pt.label || 'Belépés', () => {
       const t = areas[pt.to];
       G.hooks.travel(pt.to, pt.tx === undefined ? t.start.x : pt.tx, pt.ty === undefined ? t.start.y : pt.ty);

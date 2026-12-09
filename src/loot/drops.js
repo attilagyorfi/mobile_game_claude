@@ -47,11 +47,12 @@ export function rollDrops(e) {
   const r = Math.random();
   if (r < 0.13) spawnDrop('hp', e.x, e.y);
   else if (r < 0.26) spawnDrop('mana', e.x, e.y);
-  if (Math.random() < 0.45) spawnDrop('gold', e.x, e.y, Math.round(randInt(3, 8) * (1 + 0.2 * L)));
+  const tor = G.flags.torment || 0; // Torment: more gold and better odds for rare loot
+  if (Math.random() < 0.45) spawnDrop('gold', e.x, e.y, Math.round(randInt(3, 8) * (1 + 0.2 * L) * (1 + 0.5 * tor)));
   if (Math.random() < 0.045) spawnDrop('potion', e.x, e.y);
   else if (Math.random() < 0.03) spawnDrop('manapotion', e.x, e.y);
   if (Math.random() < 0.012) spawnDrop('rune', e.x, e.y, randomRune(L));
-  if (Math.random() < 0.1) spawnDrop('item', e.x, e.y, generateItem(L, rollRarity(Math.min(0.08, L * 0.008))));
+  if (Math.random() < 0.1 * (1 + 0.25 * tor)) spawnDrop('item', e.x, e.y, generateItem(L, rollRarity(Math.min(0.08, L * 0.008) * (1 + 0.5 * tor))));
 }
 
 export function updateDrops(dt) {

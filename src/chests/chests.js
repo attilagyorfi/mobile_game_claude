@@ -43,6 +43,11 @@ export function openChest(c) {
     addText(c.x, c.y - 50, 'Kovácskalapács', '#ffd84a', 15, true);
     toast('Megtaláltad Alamahn elveszett kovácskalapácsát!', 3);
   }
+  if (c.special === 'starsteel') {
+    G.flags.starsteel = true;
+    addText(c.x, c.y - 50, 'Csillagvas', '#ffd84a', 15, true);
+    toast('Megtaláltad a Fekete Citadella csillagvas-tömbjét!', 3);
+  }
   if (c.special === 'plans') {
     G.flags.plans = true;
     addText(c.x, c.y - 50, 'A Bástya tervei', '#ffd84a', 15, true);

@@ -1,5 +1,5 @@
 // Enemy types, aggro / leash behaviour, AI, combat resolution and procedural drawing.
-import { G, addText, shake, banner } from '../engine/state.js';
+import { G, addText, shake, banner, toast } from '../engine/state.js';
 import { TAU, rand, clamp } from '../engine/utils.js';
 import { emit, burst, drawGlow } from '../engine/particles.js';
 import { world, resolveColliders, pointBlocked, inCamp, freeSpot } from '../world/world.js';
@@ -147,6 +147,13 @@ function killEnemy(e) {
     sfx('boom'); sfx('level');
     G.projectiles.length = 0;
     if (e.tag) G.flags[e.tag] = true;
+    if (e.endless) {
+      // endless rifts: remember the deepest level and pay out extra gold
+      const depth = G.flags.riftDepth || 1;
+      G.flags.riftBest = Math.max(G.flags.riftBest || 0, depth);
+      G.player.gold += 150 * depth;
+      toast(`Hasadék megtisztítva: ${depth}. mélység  ·  +${150 * depth} arany`, 3.5);
+    }
   } else {
     const ET = ENEMY_TYPES[e.type], kind = ET.gore || 'blood';
     burst(kind, e.x, cy, 14, 190, 0.6, 5, 0, 2.5, ET.float ? -80 : 420);

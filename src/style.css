@@ -221,3 +221,30 @@ button.wide { width: 100%; margin-top: 10px; }
 @media (prefers-reduced-motion: reduce) {
   #topbar .pulse { animation: none; box-shadow: 0 0 0 3px rgba(255, 210, 110, 0.6); }
 }
+
+/* v5: animated epilogue cards and endgame hub */
+.epi { position: relative; animation: epiIn 0.7s ease both; }
+.epi h2, .epi .storytext, .epi .menu { animation: epiRise 0.8s ease both; }
+.epi .storytext { animation-delay: 0.25s; }
+.epi .menu { animation-delay: 0.9s; }
+@keyframes epiIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes epiRise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+.sigil { position: relative; width: 74px; height: 74px; margin: 0 auto 10px; }
+.sigil i { position: absolute; inset: 0; border-radius: 50%; border: 2px solid var(--sc, #b04cff); opacity: 0.85; animation: sigSpin 9s linear infinite; }
+.sigil i:nth-child(2) { inset: 10px; border-style: dashed; animation-duration: 6s; animation-direction: reverse; }
+.sigil i:nth-child(3) { inset: 22px; border-width: 3px; animation: sigPulse 2.2s ease-in-out infinite; }
+.sigil i:nth-child(4) { inset: 31px; border: 0; background: var(--sc, #b04cff); box-shadow: 0 0 22px 8px var(--sc, #b04cff); animation: sigPulse 2.2s ease-in-out infinite reverse; }
+.sigil-void { --sc: #b04cff; }
+.sigil-flame { --sc: #ff8a3c; }
+.sigil-hands { --sc: #8fd8ff; }
+.sigil-hands i:nth-child(1) { border-radius: 8px; }
+.sigil-star { --sc: #ffd84a; }
+.sigil-star i:nth-child(1), .sigil-star i:nth-child(2) { border-radius: 6px; }
+@keyframes sigSpin { to { transform: rotate(360deg); } }
+@keyframes sigPulse { 0%, 100% { transform: scale(0.82); opacity: 0.55; } 50% { transform: scale(1.08); opacity: 1; } }
+.epistats { max-width: 420px; margin: 0 auto 14px; columns: 2; column-gap: 22px; }
+.epistats li { break-inside: avoid; animation: epiRise 0.6s ease both; }
+.epidots { margin-top: 10px; }
+.epidots i { display: inline-block; width: 7px; height: 7px; margin: 0 4px; border-radius: 50%; background: #4a4034; }
+.epidots i.on { background: #ffd84a; box-shadow: 0 0 8px #ffd84a; }
+@media (prefers-reduced-motion: reduce) { .epi, .epi *, .sigil i { animation: none !important; } }

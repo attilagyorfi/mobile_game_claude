@@ -1,6 +1,7 @@
 // Enterable caves (side dungeons). Each cave is a tile grid of rooms joined
 // by corridors, with wall torches, chests, enemy packs and a guardian.
 import { mulberry32, TAU } from '../engine/utils.js';
+import { G } from '../engine/state.js';
 import { newArea, addProp, addCollider, SPR } from '../world/world.js';
 import { DUNGEON_LAYOUTS } from '../chapters/maps.js';
 
@@ -121,7 +122,13 @@ export function buildDungeon(id) {
   const [ox, oy] = px(L.rooms.end, 0.5, 0.42);
   addProp(a, 'arch', SPR.arch, ox, oy, 1, 0);
   for (const s of [-1, 1]) addCollider(a, { x: ox + s * 40, y: oy - 6, r: 14 });
-  a.portals.push({ ...back, x: ox, y: oy + 8, label: 'Portál a felszínre' });
+  if (L.endless) {
+    // endgame: the far portal leads one level deeper once the guardian is dead
+    a.portals.push({
+      x: ox, y: oy + 8, r: 78, kind: 'arch', label: 'Mélyebbre a hasadékban', when: (F) => !!F.endlessBoss,
+      act: () => { G.flags.riftDepth = (G.flags.riftDepth || 1) + 1; G.hooks.travel(id, a.start.x, a.start.y); },
+    });
+  } else a.portals.push({ ...back, x: ox, y: oy + 8, label: 'Portál a felszínre' });
   a.lights.push({ x: ox, y: oy, r: 240, kind: 'portal', h: 56 });
   const [sx, sy] = px(L.rooms.ent, 0.55, 0.55);
   a.start = { x: sx, y: sy };
@@ -151,7 +158,32 @@ export function buildDungeon(id) {
   }
   const [bx, by] = px(L.rooms.boss, 0.5, 0.4);
   a.bossSpec = { ...L.boss, x: bx, y: by };
+  if (L.endless) a.prepare = () => prepareEndless(a);
   return a;
+}
+
+const ENDLESS_POOL = ['voidling', 'voidling', 'ripper', 'devourer', 'paladin', 'hunter', 'knight', 'summoner', 'bog', 'wraith', 'hound'];
+const ENDLESS_BOSSES = ['A Hasadék Őre', 'Az Éhező Mélység', 'Csillagtalan Őrszem', 'A Csend Hírnöke', 'Űrből Szőtt Zsarnok', 'Az Utolsó Visszhang'];
+
+/** Endless Dimension Rifts: every visit re-rolls packs, guardian and chests for the current depth. */
+function prepareEndless(a) {
+  const depth = G.flags.riftDepth || 1;
+  const base = Math.max(18, G.player.level) + Math.floor((depth - 1) * 1.5);
+  const pick = (list) => list[Math.floor(Math.random() * list.length)];
+  a.endless = true;
+  a.depth = depth;
+  a.hpMul = 1 + 0.12 * (depth - 1);
+  a.name = `Dimenzió-hasadék · ${depth}. mélység`;
+  a.enterText = depth === 1 ? 'A mélység válaszol' : 'Minden szinttel éhesebb a sötét';
+  delete G.flags.endlessBoss;
+  for (const pk of a.packs) {
+    const n = 3 + Math.floor(Math.random() * 3) + (depth >= 6 ? 1 : 0);
+    pk.L = base;
+    pk.types = Array.from({ length: n }, () => pick(ENDLESS_POOL));
+    if (Math.random() < Math.min(0.85, 0.25 + 0.06 * depth)) pk.types[0] += '*';
+  }
+  a.bossSpec = { ...a.bossSpec, L: base + 1, variant: Math.random() < 0.5 ? 'rift' : null, name: `${pick(ENDLESS_BOSSES)} (${depth}. mélység)`, hpMul: 1.9 + 0.1 * depth };
+  for (const c of a.chests) { delete G.chestsOpened[c.id]; c.level = base; }
 }
 
 const isWall = (g, cx, cy) => cx < 0 || cy < 0 || cx >= g.cols || cy >= g.rows || g.data[cx + cy * g.cols] === 1;

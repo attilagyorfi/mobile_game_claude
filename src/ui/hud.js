@@ -339,6 +339,7 @@ export function drawHUD(ctx, time) {
   const place = z ? z.name : world.name;
   ctx.font = `600 ${Math.round(10.5 * s)}px ${FONT}`; ctx.textAlign = 'right'; ctx.textBaseline = 'top';
   outlined(ctx, place, M.x - 7 * s, M.y + 1 * s, '#d9c9a4');
+  if (G.flags.torment) outlined(ctx, `Kín ${'I'.repeat(G.flags.torment)}`, M.x - 7 * s, M.y + 29 * s, '#ff5a6e');
   outlined(ctx, `${p.gold} arany`, M.x - 7 * s, M.y + 15 * s, '#ffd84a');
 
   drawTracker(ctx, L, s);

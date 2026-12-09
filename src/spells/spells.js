@@ -1,5 +1,5 @@
 // Spell system: definitions, per-level scaling, casting and active effects.
-import { G, shake, toast } from '../engine/state.js';
+import { G, shake, toast, banner } from '../engine/state.js';
 import { TAU, angleDiff, rand } from '../engine/utils.js';
 import { emit, burst, drawGlow } from '../engine/particles.js';
 import { damageEnemy } from '../enemies/enemies.js';
@@ -101,6 +101,7 @@ export function updateFlame(dt, held) {
   p.flameOn = on;
   if (!on) return;
   const st = spellStats('flame', p.skills.flame);
+  p.lastSpell = 'flame';
   const cost = p.ascendT > 0 ? 0 : st.manaPerSec * dt;
   // with no mana the flame sputters on as weak embers, so the hero is never helpless
   const weak = p.mana < cost;
@@ -159,6 +160,7 @@ export function tryCast(id) {
   else if (id === 'vortex') ok = castVortex(st);
   else if (id === 'ascend') ok = castAscend(st);
   if (!ok) return;
+  if (id === 'lightning' || id === 'frost') p.lastSpell = id; else if (id === 'hellfire') p.lastSpell = 'flame';
   p.mana -= cost;
   p.cd[id] = p.cdMax[id] = st.cd * (1 - p.d.cdr);
 }

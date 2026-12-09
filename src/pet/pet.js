@@ -165,7 +165,9 @@ export function damagePet(amount) {
 function petHit(e, dmg, o) {
   const pact = hasLeg('pact');
   const d = dmg * (pact ? 1.25 : 1);
-  damageEnemy(e, d, o);
+  // soul bond (chapter 3): the companion strikes with the element of the hero's last spell
+  const syn = G.flags.petSyn && G.player.lastSpell;
+  damageEnemy(e, d * (syn ? 1.15 : 1), syn ? { ...o, spell: syn } : o);
   if (pact) { const p = G.player; if (!p.dead) p.hp = Math.min(p.d.maxHp, p.hp + d * 0.1); }
 }
 

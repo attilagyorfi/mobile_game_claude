@@ -295,6 +295,7 @@ function update(dt) {
     }
     autosaveT += dt;
     if (autosaveT > 30) { autosaveT = 0; saveGame(); }
+    G.run.time = (G.run.time || 0) + dt;
     uiT += dt;
     if (uiT > 0.3) { uiT = 0; refreshTopbar(); }
   } else if (G.mode === 'dying') {

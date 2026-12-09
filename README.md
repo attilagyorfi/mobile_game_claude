@@ -79,3 +79,15 @@ Space dash, Q / Z potions, E interact, R companion ability, M map, J quest log, 
 - **Enemies**: Lápi dögvész (poison cloud on death), Megszállott lovag (shield charge), Árnyékidéző (summons shades), Dimenzió-vadász (blinks behind the hero).
 - Code: `src/chapters/` (map specs, generic outdoor builder, quests), `src/enemies/types2.js`, `src/world/sprites2.js`. Areas, zones, quests and quest targets are data-driven, so later chapters only add specs.
 - Debug buttons: "2. Fejezet Útpont feloldása", "+5 Szint".
+
+## Chapter III and the finale (v5)
+
+- **Map** `capital` – A Bukott Főváros (5600×5600): Menekültek Udvara, Elhagyott Piactér, Hamvadó Katedrális-negyed, Fekete Citadella, Királyi Sétány, Az Űr Trónterme. 14 chests, city ambience.
+- **Dungeons**: A Rend Ősi Levéltára (the Codex of the Four Hands) and Az Űr Kohója (the void core that feeds the three seals).
+- **Quests**: final chain `o1`–`o5`; side quests `k4` (upgrades up to +10 and an Ancient Legendary) and `p3` (soul bond: the pet strikes with the element of the hero's last spell and takes part in elemental combos).
+- **Spell 6 – A Négy Kéz Felemelkedése** (ultimate): bonus spell damage, free casting and alternating elemental novas for a few seconds.
+- **Enemies**: Űrszülött, Bukott paladin, Csillagfaló, Űrhasító. **Final boss** Xar'Thul with three phases (66% / 33%).
+- **Epilogue**: four animated cards, the last one with the statistics of the run (level, kills, elites, bosses, deaths, quests, legendaries, play time).
+- **Endgame**: the rift gate in the last camp opens the endless Dimenzió-hasadékok (re-rolled packs and guardian on every level, deeper levels scale up) and the Kín (Torment) difficulty I–III for the whole world.
+- Debug buttons: "3. Fejezet Útpont feloldása", "Teleport Xar'Thul elé", "+10 Szint", "Debug mód elrejtése" (five taps on the "Szünet" title bring the toggle back).
+- Particles are pooled and capped (720), off-screen props and enemies are culled; the service worker cache name changes with every build.

@@ -32,13 +32,40 @@ export const STORY = {
     ],
   },
   outro2: {
-    eyebrow: 'A II. fejezet vége', flag: 'story_outro2', after: ['II. fejezet vége', 'Az Útpont megnyílt a Bukott Főváros felé'],
+    eyebrow: 'A II. fejezet vége', flag: 'story_outro2', after: ['II. fejezet vége', 'Az Útpont megnyílt a Bukott Főváros felé – Vaelen vár a táborban'],
     title: 'A Hadúr utolsó szava',
     button: 'Tovább',
     pages: [
       'Vorgath térdre rogy, páncélja repedéseiből kialszik a vörös izzás. „Azt hiszed… győztél? A Főváros már az Övé. A trónon… az Űr ül.”',
       'A láp fölött először szakad fel a köd. Vaelen a horgonyok romjai közül néz észak felé, ahol a királyság szíve, a Bukott Főváros fekete tornyai állnak.',
       'Vége a II. fejezetnek. Az Útpont már a Fővárosba is elvisz – de előbb erősödj meg: ami ott vár, az nem hírnök és nem hadúr.',
+    ],
+  },
+  intro3: {
+    eyebrow: 'III. fejezet', flag: 'story_intro3',
+    title: 'A Bukott Főváros',
+    button: 'Belépés a városba',
+    pages: [
+      'Az Útpont a királyság szívében tesz le – vagy abban, ami maradt belőle. Ledőlt oszlopok, kormos szobrok, néma harangtornyok: ez volt egykor a Főváros.',
+      'A trónterem fölött beszakadt az ég. A hasadékból fekete fény csorog a tetőkre, és az utcákon olyan lények járnak, amelyeknek ebben a világban nincs nevük.',
+      "A túlélők a déli fal udvarában húzták meg magukat. Aldrik, Míra, Alamahn és Vaelen veled tartottak. Innen már csak egy út vezet: fel a Királyi Sétányon, az Űr Ura, Xar'Thul elé.",
+    ],
+  },
+  epilogue: {
+    eyebrow: 'Epilógus', flag: 'story_epilogue', epilogue: true, after: ['A játék vége – és egy új kezdet', 'A tábor szélén megnyíltak a Dimenzió-hasadékok'],
+    title: 'Az Ezüstláng örököse',
+    button: 'Vissza a világba',
+    cards: [
+      { title: 'Az űr csendje', sigil: 'void' },
+      { title: 'Akik megmaradtak', sigil: 'flame' },
+      { title: 'A rend újjászületik', sigil: 'hands' },
+      { title: 'A te történeted', sigil: 'star' },
+    ],
+    pages: [
+      "Xar'Thul nem ordít, amikor elbukik. Egyszerűen megszűnik – mint amikor egy rossz álomból felébred az ember. A trónterem fölött összeforr az ég, és ezer év óta először hullik tiszta eső a Fővárosra.",
+      'Aldrik a tábor kapujában vár, és nem szól semmit, csak megölel. Míra lényei körétek gyűlnek. Alamahn kalapácsa másnap reggel már cseng: a városnak új kapu kell. Vaelen a romok közül néz észak felé – aztán elmosolyodik, életében talán először.',
+      'A rendnek két varázslója maradt, és egy kódexe. Elég egy kezdethez. A menekültek gyerekei között akad egy kislány, aki négy kézzel nyúl a tűz felé – és nem égeti meg magát.',
+      'A hasadékok nem tűntek el mind; a világ szövete lassan gyógyul. De amíg az Ezüstláng ég, lesz, aki őrizze. Ez volt a te történeted, négykezű varázsló.',
     ],
   },
 };

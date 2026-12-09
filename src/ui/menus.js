@@ -5,6 +5,7 @@ import { G } from '../engine/state.js';
 import { resetInput } from '../engine/input.js';
 import { STAT_KEYS, STAT_INFO, recalc, xpForLevel } from '../player/stats.js';
 import { MAX_POTIONS, POTION_PRICE, MANA_POTION_PRICE, gainXp } from '../player/player.js';
+import { populateArea } from '../enemies/spawns.js';
 import { QUESTS, QUEST_ORDER, qState, questObjectives, rewardLines } from '../quests/quests.js';
 import { NPCS, dialogFor } from '../npcs/npcs.js';
 import { petName, PETS, PET_IDS, PET_MIN_LEVEL, MAX_UP, MAX_PSKILL, petXpFor, petStats, statCost, buyPet, setActivePet, upgradeStat, upgradeSkill } from '../pet/pet.js';
@@ -29,6 +30,7 @@ let confirmDrop = null; // bag item id awaiting a second tap on 'Eldobás'
 let shopTab = 'trade'; // 'trade' | 'forge' | 'runes'
 let note = '';
 let openedAt = 0;
+let dbgTaps = 0;
 let fromCanvas = false; // menu opened by a canvas tap (interaction button)
 let dlg = null; // { npc, node } while talking to an NPC
 let story = null; // { id, page } while a story screen is shown
@@ -61,7 +63,7 @@ export function openMenu(id, arg) {
   const gameMenu = id !== 'title' && id !== 'death';
   if (gameMenu && G.mode !== 'play' && G.mode !== 'menu') return;
   if (id === 'pet' && !G.pet.active) return;
-  if (!current) { openedAt = performance.now(); fromCanvas = id === 'dialog' || id === 'waypoint'; }
+  if (!current) { openedAt = performance.now(); fromCanvas = id === 'dialog' || id === 'waypoint' || id === 'riftgate'; }
   current = id;
   sel = null; confirmNew = false; confirmDrop = null; note = '';
   if (id === 'shop') shopTab = 'trade';
@@ -105,6 +107,31 @@ function finishStory() {
   G.flags[S.flag] = true;
   if (S.after) G.banner = { text: S.after[0], sub: S.after[1], t: 0, life: 5, color: '#ffd84a' };
   else if (world.zones) G.banner = { text: world.name, sub: world.zones[0].name, t: 0, life: 3, color: '#e3c27a' };
+}
+
+const TORMENT = ['Normál', 'Kín I', 'Kín II', 'Kín III'];
+
+/** Endgame hub: endless rifts and the Torment difficulty. */
+function tplRiftgate() {
+  const best = G.flags.riftBest || 0, tor = G.flags.torment || 0;
+  const tb = TORMENT.map((n, i) => `<button class="${i === tor ? 'sel' : 'ghost'}" data-act="torment" data-l="${i}" ${i === tor ? 'disabled' : ''}>${n}</button>`).join('');
+  return `${head('Dimenzió-hasadékok')}
+  <div class="pbody scroll">
+    <p class="lead">Az Űr Ura elbukott, de a hasadékok még nyitva állnak. Minden mélység erősebb szörnyeket, új Őrt és gazdagabb zsákmányt rejt – a végük ismeretlen.</p>
+    <div class="cards">
+      <div class="card" style="--c:#b04cff">
+        <div class="chead"><b>Végtelen hasadék</b><small>Legmélyebb megtisztított szint: ${best || '–'}</small></div>
+        <p>Minden belépéskor más szörnyek és más Őr vár. Az Őr legyőzése után a túlsó portál egy szinttel mélyebbre visz. Az Őrök gyakran Legendás tárgyat dobnak.</p>
+        <div class="cfoot"><button data-act="riftenter" data-d="1">Belépés: 1. mélység</button>${best >= 2 ? `<button data-act="riftenter" data-d="${best}">Folytatás: ${best}. mélység</button>` : ''}</div>
+      </div>
+      <div class="card" style="--c:#ff5a6e">
+        <div class="chead"><b>Kín</b><small>Jelenleg: ${TORMENT[tor]}</small></div>
+        <p>A világ minden szörnye erősebb lesz: szintenként +60% életerő és +30% sebzés. Cserébe +50% tapasztalat és arany, és jóval több ritka és Legendás zsákmány.</p>
+        <div class="cfoot">${tb}</div>
+      </div>
+    </div>
+    <p class="note">${note || 'A Kín a teljes világra érvényes, és bármikor visszaállítható ennél a kapunál.'}</p>
+  </div>`;
 }
 
 function tplWaypoint() {
@@ -280,7 +307,7 @@ const HELP = `<ul class="help">
 </ul>`;
 
 function tplPause() {
-  return `${head('Szünet')}
+  return `<div class="phead"><h2 data-act="dbgtap">Szünet</h2><button class="x" data-act="close" aria-label="Bezárás">✕</button></div>
   <div class="pbody scroll">
     <div class="menu">
       <button data-act="close">Folytatás</button>
@@ -288,12 +315,16 @@ function tplPause() {
       <button data-act="ambient">Háttérhang: ${G.settings.ambient ? 'bekapcsolva' : 'kikapcsolva'}</button>
       <button data-act="sfxtoggle">Hangeffektek: ${G.settings.sfx ? 'bekapcsolva' : 'kikapcsolva'}</button>
       <button data-act="fullscreen">Teljes képernyő</button>
-      <button class="ghost" data-act="debug">Tesztmód: ${G.settings.debug ? 'bekapcsolva' : 'kikapcsolva'}</button>
+      ${G.settings.debugHidden ? '' : `<button class="ghost" data-act="debug">Tesztmód: ${G.settings.debug ? 'bekapcsolva' : 'kikapcsolva'}</button>`}
       ${G.settings.debug ? `<button data-act="cheat">+1000 Arany &amp; +1 Szint</button>
       <button data-act="cheatleg">Legendás tárgy dobása</button>
       <button data-act="cheatmats">+50 Rúnapor &amp; Érc</button>
       <button data-act="cheatwp2">2. Fejezet Útpont feloldása</button>
-      <button data-act="cheatlvl5">+5 Szint</button>` : ''}
+      <button data-act="cheatlvl5">+5 Szint</button>
+      <button data-act="cheatwp3">3. Fejezet Útpont feloldása</button>
+      <button data-act="cheatxar">Teleport Xar'Thul elé</button>
+      <button data-act="cheatlvl10">+10 Szint</button>
+      <button class="ghost" data-act="debughide">Debug mód elrejtése</button>` : ''}
       <button class="ghost" data-act="title">Vissza a főmenübe</button>
     </div>
     <p class="note">${note || 'A játék automatikusan is ment: szintlépéskor, küldetéseknél, ládanyitáskor és menük bezárásakor.'}</p>
@@ -535,8 +566,36 @@ function tplShop() {
   <div class="pbody scroll two">${body}</div>`;
 }
 
+function epilogueStats() {
+  const p = G.player, t = Math.floor(G.run.time || 0);
+  const legs = [...Object.values(p.equip), ...p.bag].filter((it) => it && it.rarity === 'legendary').length;
+  const rows = [
+    ['Elért szint', p.level],
+    ['Legyőzött szörnyek', G.run.kills],
+    ['Legyőzött elitek', G.run.elites || 0],
+    ['Legyőzött főellenségek', G.run.bossKills],
+    ['Halálok száma', G.run.deaths || 0],
+    ['Teljesített küldetések', `${QUEST_ORDER.filter((q) => qState(q) === 'done').length} / ${QUEST_ORDER.length}`],
+    ['Legendás tárgyak', legs],
+    ['Játékidő', `${Math.floor(t / 3600)} ó ${Math.floor((t % 3600) / 60)} p`],
+  ];
+  return `<ul class="derived epistats">${rows.map(([k, v], i) => `<li style="animation-delay:${0.25 + i * 0.12}s"><span>${k}</span><b>${v}</b></li>`).join('')}</ul>`;
+}
+
 function tplStory() {
   const S = STORY[story.id], last = story.page >= S.pages.length - 1;
+  if (S.epilogue) {
+    const card = S.cards[story.page];
+    return `<div class="title story epi" data-page="${story.page}">
+    <div class="sigil sigil-${card.sigil}"><i></i><i></i><i></i><i></i></div>
+    <p class="eyebrow">${S.eyebrow} · ${story.page + 1} / ${S.pages.length}</p>
+    <h2>${card.title}</h2>
+    <p class="storytext">${esc(S.pages[story.page])}</p>
+    ${last ? epilogueStats() : ''}
+    <div class="menu"><button data-act="storynext">${last ? S.button : 'Tovább'}</button></div>
+    <p class="epidots">${S.cards.map((_, i) => `<i class="${i === story.page ? 'on' : ''}"></i>`).join('')}</p>
+  </div>`;
+  }
   return `<div class="title story">
     <p class="eyebrow">${S.eyebrow} · ${story.page + 1} / ${S.pages.length}</p>
     <h2>${S.title}</h2>
@@ -548,7 +607,7 @@ function tplStory() {
   </div>`;
 }
 
-const TPL = { stats: tplStats, spells: tplSpells, equip: tplEquip, pause: tplPause, title: tplTitle, death: tplDeath, quests: tplQuests, pet: tplPet, petshop: tplPetshop, dialog: tplDialog, shop: tplShop, story: tplStory, waypoint: tplWaypoint };
+const TPL = { stats: tplStats, spells: tplSpells, equip: tplEquip, pause: tplPause, title: tplTitle, death: tplDeath, quests: tplQuests, pet: tplPet, petshop: tplPetshop, dialog: tplDialog, shop: tplShop, story: tplStory, waypoint: tplWaypoint, riftgate: tplRiftgate };
 
 function render() {
   if (!current) return;
@@ -669,8 +728,44 @@ function onClick(e) {
       break;
     case 'cheatwp2': G.flags.wp2 = true; note = 'Tesztmód: az Árnyékláp Útpontja feloldva – keresd a rúnakövet a táborban.'; break;
     case 'cheatlvl5':
-      for (let i = 0; i < 5; i++) gainXp(xpForLevel(p.level) - p.xp);
+    case 'cheatlvl10':
+      for (let i = 0; i < (act === 'cheatlvl10' ? 10 : 5); i++) gainXp(xpForLevel(p.level) - p.xp);
       note = `Tesztmód: ${p.level}. szint.`;
+      break;
+    case 'cheatwp3': G.flags.wp2 = G.flags.wp3 = true; note = 'Tesztmód: a Bukott Főváros Útpontja feloldva – keresd a rúnakövet a táborban.'; break;
+    case 'cheatxar': {
+      // finish everything before the final quest, then jump in front of the throne room
+      for (const q of QUEST_ORDER) if (QUESTS[q].main && q !== 'o5') G.quests[q] = { s: 'done', c: {} };
+      Object.assign(G.flags, { malakor: true, catGuard: true, seal: true, introSeen: true, outroSeen: true, wp2: true, wp3: true, vaelenMet: true, vorgath: true, vortexTaught: true, codex: true, archivist: true, forgeLord: true, voidcore: true, story_intro2: true, story_outro2: true, story_intro3: true });
+      for (const id of ['s1', 's2', 's3']) G.riftsClosed[id] = true;
+      if (!G.quests.o5 || G.quests.o5.s !== 'done') G.quests.o5 = { s: 'active', c: {} };
+      closeMenu();
+      p.hp = p.d.maxHp; p.mana = p.d.maxMana;
+      G.hooks.travel('capital', areas.capital.arena.x, areas.capital.arena.y + 300);
+      return;
+    }
+    case 'dbgtap':
+      // hidden gesture: five taps on the title bring the test mode toggle back
+      dbgTaps = (dbgTaps || 0) + 1;
+      if (dbgTaps >= 5 && G.settings.debugHidden) { dbgTaps = 0; G.settings.debugHidden = false; note = 'A tesztmód kapcsolója újra látható.'; break; }
+      return;
+    case 'debughide':
+      G.settings.debug = false; G.settings.debugHidden = true;
+      note = 'A tesztmód elrejtve. Visszahozható: koppints ötször a „Szünet” címre.';
+      break;
+    case 'riftenter':
+      G.flags.riftDepth = Math.max(1, Math.min(+b.dataset.d || 1, G.flags.riftBest || 1));
+      closeMenu();
+      G.hooks.travel('endless', areas.endless.start.x, areas.endless.start.y);
+      return;
+    case 'torment':
+      G.flags.torment = +b.dataset.l || 0;
+      // re-roll the world with the new difficulty (the hero stands in a safe camp)
+      for (const k in areas) areas[k].populated = false;
+      populateArea(); world.populated = true;
+      note = G.flags.torment ? `${TORMENT[G.flags.torment]} bekapcsolva – a világ szörnyei megerősödtek.` : 'A Kín kikapcsolva – a világ visszatért a rendes kerékvágásba.';
+      sfx(G.flags.torment ? 'boss' : 'item');
+      saveGame();
       break;
     case 'wptravel': {
       const W = WAYPOINTS[+b.dataset.i], a = areas[W.area];
