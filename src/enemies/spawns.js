@@ -2,7 +2,7 @@
 // Packs in the overworld slowly respawn while the hero is far away;
 // caves are repopulated every time the hero enters them.
 import { G } from '../engine/state.js';
-import { areas, world, freeSpot, RITUAL } from '../world/world.js';
+import { world, freeSpot } from '../world/world.js';
 import { spawnEnemy } from './enemies.js';
 import { qState } from '../quests/quests.js';
 
@@ -58,7 +58,8 @@ let tick = 0;
 
 function spawnSlot(pack, slot, fresh) {
   const [x, y] = freeSpot(pack.x, pack.y, pack.spread || 85, 16);
-  const e = spawnEnemy(slot.type, x, y, pack.L, { elite: slot.elite, pack, slot, aggro: pack.aggro, patrol: pack.patrol });
+  const named = slot.elite && pack.named ? pack.named : null;
+  const e = spawnEnemy(slot.type, x, y, pack.L + (world.bonusL || 0), { elite: slot.elite, pack, slot, aggro: pack.aggro, patrol: pack.patrol, name: named ? named.name : undefined, tag: named ? named.tag : undefined, hpMul: world.hpMul });
   if (fresh) e.spawnT = 0;
   slot.e = e;
   slot.deadAt = -1;
@@ -68,8 +69,9 @@ function spawnSlot(pack, slot, fresh) {
 export function populateArea() {
   const a = world;
   a.enemies.length = 0;
-  if (a.id === 'waste' && !a.packs.length) {
-    a.packs = WASTE_PACKS.map(([x, y, L, types, pt]) => ({ x, y, L, types, patrol: pt ? [[x, y], pt] : null }));
+  const spec = a.id === 'waste' ? WASTE_PACKS : a.packSpec;
+  if (spec && !a.packs.length) {
+    a.packs = spec.map(([x, y, L, types, pt, named]) => ({ x, y, L, types, patrol: pt ? [[x, y], pt] : null, named: named || null }));
   }
   for (const pack of a.packs) {
     pack.slots = pack.types.map((t) => ({ type: t.replace('*', ''), elite: t.endsWith('*'), e: null, deadAt: -1 }));
@@ -77,23 +79,25 @@ export function populateArea() {
   }
   if (a.bossSpec && !G.flags[a.bossSpec.tag]) {
     const b = a.bossSpec;
-    spawnEnemy(b.type, b.x, b.y, b.L, { name: b.name, tag: b.tag, variant: b.variant, hpMul: b.hpMul }).spawnT = 0;
+    spawnEnemy(b.type, b.x, b.y, b.L + (a.bonusL || 0), { name: b.name, tag: b.tag, variant: b.variant, hpMul: (b.hpMul || 1) * (a.hpMul || 1), endless: !!a.endless, legend: !!a.endless && Math.random() < 0.5 }).spawnT = 0;
   }
   a.malakor = null;
 }
 
 export function updateSpawns(dt) {
   tick += dt;
-  if (tick < 1.5 || world.id !== 'waste') return;
+  if (tick < 1.5 || world.kind === 'cave') return;
   tick = 0;
-  const p = G.player, a = areas.waste;
+  const p = G.player, a = world;
   for (const pack of a.packs) {
     if (Math.hypot(p.x - pack.x, p.y - pack.y) < 1300) continue;
     for (const s of pack.slots) if (!s.e && s.deadAt >= 0 && G.time - s.deadAt > 150) spawnSlot(pack, s, true);
   }
   // the chapter boss waits on the ritual clearing once the last quest is active
-  const q = qState('m4');
-  if ((q === 'active' || q === 'ready') && !G.flags.malakor && (!a.malakor || a.malakor.dead)) {
-    a.malakor = spawnEnemy('malakor', RITUAL.x, RITUAL.y, 9, { tag: 'malakor', aggro: 300 });
+  const B = a.id === 'waste' ? { type: 'malakor', quest: 'm4', flag: 'malakor', L: 9 } : a.arenaBoss;
+  if (!B) return;
+  const q = qState(B.quest);
+  if ((q === 'active' || q === 'ready') && !G.flags[B.flag] && (!a.malakor || a.malakor.dead)) {
+    a.malakor = spawnEnemy(B.type, a.arena.x, a.arena.y, B.L, { tag: B.flag, aggro: 300 });
   }
 }

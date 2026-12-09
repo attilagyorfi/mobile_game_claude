@@ -1,7 +1,7 @@
 // Fog of war, the corner minimap and the full-screen area map.
 import { G } from '../engine/state.js';
 import { TAU, clamp, makeCanvas } from '../engine/utils.js';
-import { world, areas, ZONES, CAMP, RITUAL } from '../world/world.js';
+import { world, areas } from '../world/world.js';
 import { questTarget } from '../quests/quests.js';
 
 const PX = 4; // map pixels per fog cell
@@ -15,11 +15,11 @@ function buildBase(a) {
   if (a.kind === 'cave') {
     g.fillStyle = '#0b0908'; g.fillRect(0, 0, c.width, c.height);
     const gr = a.grid;
-    g.fillStyle = a.id === 'rift' ? '#4c3d5c' : '#5c544a';
+    g.fillStyle = a.mapColor || '#5c544a';
     for (let y = 0; y < gr.rows; y++) for (let x = 0; x < gr.cols; x++) if (!gr.data[x + y * gr.cols]) g.fillRect(x * PX, y * PX, PX, PX);
   } else {
-    g.fillStyle = '#3a3026'; g.fillRect(0, 0, c.width, c.height);
-    for (const z of [ZONES[4], ZONES[1], ZONES[2], ZONES[3], ZONES[0]]) {
+    g.fillStyle = a.mapTint || '#3a3026'; g.fillRect(0, 0, c.width, c.height);
+    for (const z of a.zones.slice().reverse()) {
       g.globalAlpha = 0.75; g.fillStyle = z.tint;
       g.beginPath(); g.arc(z.x * k, z.y * k, z.r * k, 0, TAU); g.fill();
     }
@@ -27,14 +27,15 @@ function buildBase(a) {
     for (const p of a.props) {
       if (p.kind === 'tree') g.fillStyle = '#1c2016';
       else if (p.kind === 'house' || p.kind === 'ruin') g.fillStyle = '#17120f';
-      else if (p.kind === 'rock') g.fillStyle = '#55504a';
+      else if (p.kind === 'rock' || p.kind === 'wall' || p.kind === 'tower' || p.kind === 'column') g.fillStyle = '#55504a';
       else continue;
       g.fillRect(p.x * k - 1, p.y * k - 1, 2, 2);
     }
     g.strokeStyle = '#c9a85a'; g.lineWidth = 1.5;
-    g.beginPath(); g.arc(CAMP.x * k, CAMP.y * k, CAMP.r * k, 0, TAU); g.stroke();
-    g.strokeStyle = '#b03a4a';
-    g.beginPath(); g.arc(RITUAL.x * k, RITUAL.y * k, RITUAL.r * k * 0.7, 0, TAU); g.stroke();
+    for (const o of a.pools || []) { g.fillStyle = 'rgba(10,34,38,0.9)'; g.beginPath(); g.arc(o.x * k, o.y * k, o.r * k, 0, TAU); g.fill(); }
+    g.strokeStyle = '#c9a85a'; g.lineWidth = 1.5;
+    g.beginPath(); g.arc(a.camp.x * k, a.camp.y * k, a.camp.r * k, 0, TAU); g.stroke();
+    if (a.arena) { g.strokeStyle = '#b03a4a'; g.beginPath(); g.arc(a.arena.x * k, a.arena.y * k, a.arena.r * k * 0.7, 0, TAU); g.stroke(); }
   }
   return c;
 }
@@ -126,13 +127,16 @@ function door(ctx, x, y, r, fill) {
 /** Collect the icons of the current area: [{ kind, x, y }]. */
 function icons() {
   const a = world, out = [];
-  for (const pt of a.portals) if (isRevealed(pt.x, pt.y) || a.kind === 'cave') out.push({ kind: pt.to === 'rift' ? 'riftcave' : 'cave', x: pt.x, y: pt.y });
+  for (const pt of a.portals) if (isRevealed(pt.x, pt.y) || a.kind === 'cave') out.push({ kind: pt.to === 'rift' || pt.rift ? 'riftcave' : 'cave', x: pt.x, y: pt.y });
+  if (a.waypoint) out.push({ kind: 'waypoint', x: a.waypoint.x, y: a.waypoint.y });
+  for (const q of a.relics || []) if (!G.flags[q.flag] && (isRevealed(q.x, q.y) || a.kind === 'cave')) out.push({ kind: 'rift', x: q.x, y: q.y });
   for (const c of a.chests) if (isRevealed(c.x, c.y)) out.push({ kind: G.chestsOpened[c.id] ? 'chestOpen' : 'chest', x: c.x, y: c.y });
   for (const r of a.rifts) if (!G.riftsClosed[r.id] && isRevealed(r.x, r.y)) out.push({ kind: 'rift', x: r.x, y: r.y });
-  for (const n of a.npcs) out.push({ kind: 'npc', x: n.x, y: n.y });
+  for (const n of a.npcs) if (!n.when || n.when(G.flags)) out.push({ kind: 'npc', x: n.x, y: n.y });
   for (const d of a.drops) if (d.kind === 'item' && d.data.rarity === 'legendary') out.push({ kind: 'legend', x: d.x, y: d.y });
   for (const e of a.enemies) if (e.boss && !e.dead && (e.mode === 'aggro' || isRevealed(e.x, e.y))) out.push({ kind: 'boss', x: e.x, y: e.y });
-  if (a.id === 'waste' && !G.flags.malakor && !a.enemies.some((e) => e.type === 'malakor' && !e.dead) && isRevealed(RITUAL.x, RITUAL.y)) out.push({ kind: 'bossSpot', x: RITUAL.x, y: RITUAL.y });
+  const bossFlag = a.id === 'waste' ? 'malakor' : a.arenaBoss ? a.arenaBoss.flag : null;
+  if (bossFlag && !G.flags[bossFlag] && !a.enemies.some((e) => e.boss && !e.dead) && isRevealed(a.arena.x, a.arena.y)) out.push({ kind: 'bossSpot', x: a.arena.x, y: a.arena.y });
   return out;
 }
 
@@ -144,6 +148,7 @@ function drawIcon(ctx, ic, x, y, s, time) {
     case 'chest': ctx.fillStyle = '#e0a040'; ctx.strokeStyle = '#000'; ctx.lineWidth = 1; ctx.fillRect(x - 3 * s, y - 2.4 * s, 6 * s, 4.8 * s); ctx.strokeRect(x - 3 * s, y - 2.4 * s, 6 * s, 4.8 * s); break;
     case 'chestOpen': ctx.strokeStyle = '#8a7a5a'; ctx.lineWidth = 1; ctx.strokeRect(x - 2.6 * s, y - 2 * s, 5.2 * s, 4 * s); break;
     case 'rift': diamond(ctx, x, y, 3.4 * s, '#c050ff'); break;
+    case 'waypoint': ctx.beginPath(); ctx.arc(x, y, 3.6 * s, 0, TAU); ctx.fillStyle = '#0d1a24'; ctx.fill(); ctx.lineWidth = 1.6; ctx.strokeStyle = '#8fd8ff'; ctx.stroke(); break;
     case 'legend': diamond(ctx, x, y, (4 + Math.sin(time * 6)) * s, '#ff8a1e'); break;
     case 'boss': dot(ctx, x, y, (4 + Math.sin(time * 6)) * s, '#ff3040', '#fff'); break;
     case 'bossSpot': dot(ctx, x, y, 3.4 * s, '#7a1c28', '#d0606a'); break;
@@ -208,8 +213,8 @@ export function drawMinimap(ctx, R, time) {
 // ---------- full map ----------
 
 const LEGEND = [
-  ['player', 'Te'], ['npc', 'Tábor / NPC'], ['quest', 'Küldetéscél'], ['cave', 'Barlang / kijárat'],
-  ['chest', 'Felfedezett láda'], ['legend', 'Legendás tárgy'], ['rift', 'Dimenziórepedés'], ['boss', 'Főellenség'],
+  ['player', 'Te'], ['npc', 'Tábor / NPC'], ['quest', 'Küldetéscél'], ['waypoint', 'Útpont'], ['cave', 'Barlang / kijárat'],
+  ['chest', 'Felfedezett láda'], ['legend', 'Legendás tárgy'], ['rift', 'Repedés / horgony'], ['boss', 'Főellenség'],
 ];
 
 export function drawBigMap(ctx, time) {
@@ -228,11 +233,11 @@ export function drawBigMap(ctx, time) {
   const tx = (wx) => mx + (wx / a.w) * mw, ty = (wy) => my + (wy / a.h) * mh;
 
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  if (a.id === 'waste') {
+  if (a.zones) {
     ctx.font = `italic ${Math.round(10.5 * s)}px ${FONT}`;
-    for (const z of ZONES) {
+    for (const z of a.zones) {
       if (!isRevealed(z.x, z.y)) continue;
-      const y = ty(z.y) + (z.id === 'camp' || z.id === 'ritual' ? -18 * s : 0);
+      const y = ty(z.y) + (z.r < 450 ? -18 * s : 0);
       ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,0.85)'; ctx.strokeText(z.name, tx(z.x), y);
       ctx.fillStyle = '#d9c9a4'; ctx.fillText(z.name, tx(z.x), y);
     }
@@ -245,7 +250,7 @@ export function drawBigMap(ctx, time) {
   // title, legend and hint
   ctx.font = `700 ${Math.round(16 * s)}px ${FONT}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
   ctx.fillStyle = '#e3c27a';
-  ctx.fillText(a.id === 'waste' ? 'A Kies Puszta' : a.name, mx, 18 * s);
+  ctx.fillText(a.name, mx, 18 * s);
   const lx = mx + mw + 22 * s;
   let ly = my + 10 * s;
   ctx.font = `${Math.round(11.5 * s)}px ${FONT}`;

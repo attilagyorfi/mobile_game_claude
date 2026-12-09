@@ -74,10 +74,12 @@ function makeDrone(freqs, cutoff, dest) {
 function applyAmbience() {
   if (!ac) return;
   const t = ac.currentTime;
-  drone.g.gain.setTargetAtTime(ambience === 'surface' ? 0.05 : 0, t, 0.8);
-  caveDrone.g.gain.setTargetAtTime(ambience === 'cave' ? 0.07 : 0, t, 0.8);
-  wind.g.gain.setTargetAtTime(ambience === 'surface' ? 0.1 : ambience === 'cave' ? 0.025 : 0, t, 0.8);
-  wind.f.frequency.setTargetAtTime(ambience === 'cave' ? 140 : 320, t, 0.8);
+  // marsh: muffled wind over the low drone; city: both drones under a hollow wind
+  const A = { surface: [0.05, 0, 0.1, 320], cave: [0, 0.07, 0.025, 140], marsh: [0.03, 0.035, 0.05, 180], city: [0.045, 0.05, 0.07, 240], rift: [0, 0.08, 0.05, 420] }[ambience] || [0, 0, 0, 320];
+  drone.g.gain.setTargetAtTime(A[0], t, 0.8);
+  caveDrone.g.gain.setTargetAtTime(A[1], t, 0.8);
+  wind.g.gain.setTargetAtTime(A[2], t, 0.8);
+  wind.f.frequency.setTargetAtTime(A[3], t, 0.8);
 }
 
 /** Switch the background atmosphere: 'surface', 'cave' or 'none'. */
@@ -183,6 +185,33 @@ export function updateAudio(dt, flameOn) {
       const t = ac.currentTime;
       wind.f.frequency.setTargetAtTime(220 + Math.random() * 520, t, 1.2);
       wind.g.gain.setTargetAtTime(0.06 + Math.random() * 0.1, t, 1.2);
+    }
+  } else if (ambientOn && (ambience === 'marsh' || ambience === 'city' || ambience === 'rift')) {
+    gustT -= dt;
+    if (gustT <= 0) {
+      gustT = 3 + Math.random() * 4;
+      const t = ac.currentTime, base = ambience === 'marsh' ? 140 : 200;
+      wind.f.frequency.setTargetAtTime(base + Math.random() * 260, t, 1.5);
+      wind.g.gain.setTargetAtTime(0.035 + Math.random() * 0.05, t, 1.5);
+    }
+    dripT -= dt;
+    if (dripT <= 0) {
+      const t = ac.currentTime, o = ac.createOscillator(), g = ac.createGain();
+      if (ambience === 'marsh') {
+        // swamp bubbles: short rising blips
+        dripT = 1.2 + Math.random() * 3.5;
+        const f = 140 + Math.random() * 160;
+        o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f * 2.2, t + 0.1);
+        g.gain.setValueAtTime(0.05, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.14);
+        o.connect(g); g.connect(ambBus); o.start(t); o.stop(t + 0.16);
+      } else {
+        // a distant, cracked bell / void hum through the echo line
+        dripT = 6 + Math.random() * 9;
+        const f = ambience === 'city' ? 196 + Math.random() * 30 : 90 + Math.random() * 40;
+        o.type = 'triangle'; o.frequency.setValueAtTime(f, t);
+        g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.05, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 2.4);
+        o.connect(g); g.connect(caveBus); o.start(t); o.stop(t + 2.5);
+      }
     }
   } else if (ambientOn && ambience === 'cave') {
     // distant drips echoing through the delay line

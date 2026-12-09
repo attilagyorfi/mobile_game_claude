@@ -1,7 +1,8 @@
 // Quest system: a 4-part main chain (Aldrik) plus optional side quests
 // (Alamahn, Míra). All quest state lives in G.quests / G.flags.
 import { G, banner, toast } from '../engine/state.js';
-import { world, areas, ZONES, RITUAL, CAVES, RIFTS } from '../world/world.js';
+import { world, areas, ZONES, RITUAL, CAVES, RIFTS, surfaceOf } from '../world/world.js';
+import { QUESTS2, ORDER2_MAIN, ORDER2_SIDE } from '../chapters/quests2.js';
 import { gainXp } from '../player/player.js';
 import { generateItem, BAG_MAX, RARITY } from '../loot/items.js';
 import { spawnDrop } from '../loot/drops.js';
@@ -10,7 +11,7 @@ import { sfx } from '../audio/audio.js';
 
 const riftCount = () => RIFTS.filter((r) => G.riftsClosed[r.id]).length;
 
-export const QUEST_ORDER = ['m1', 'm2', 'm3', 'm4', 'k1', 'k2', 'p1'];
+export const QUEST_ORDER = ['m1', 'm2', 'm3', 'm4', ...ORDER2_MAIN, 'k1', 'k2', 'p1', ...ORDER2_SIDE];
 
 export const QUESTS = {
   m1: {
@@ -117,6 +118,8 @@ export const QUESTS = {
   },
 };
 
+Object.assign(QUESTS, QUESTS2);
+
 const counters = (id) => (G.quests[id] && G.quests[id].c) || {};
 
 /** 'done' | 'ready' | 'active' | 'available' | 'locked' */
@@ -126,6 +129,7 @@ export function qState(id) {
   if (q && q.s === 'active') return Q.objectives(q.c).every((o) => o.ok) ? 'ready' : 'active';
   if (Q.req && qState(Q.req) !== 'done') return 'locked';
   if (Q.minLevel && G.player && G.player.level < Q.minLevel) return 'locked';
+  if (Q.needFlag && !G.flags[Q.needFlag]) return 'locked';
   return 'available';
 }
 
@@ -145,6 +149,8 @@ export function rewardLines(id) {
   if (r.item) out.push(`${RARITY[r.item].name} tárgy`);
   if (r.item2) out.push(`${RARITY[r.item2].name} tárgy`);
   if (r.petPoint) out.push('+1 varázsállat-fejlesztési pont');
+  if (r.legendary) out.push(r.ancient ? 'Ősi Legendás tárgy' : 'Legendás tárgy');
+  if (r.text) out.push(...r.text);
   return out;
 }
 
@@ -158,6 +164,12 @@ export function turnInQuest(id) {
     const it = generateItem(p.level, rar);
     if (p.bag.length < BAG_MAX) p.bag.push(it); else spawnDrop('item', p.x, p.y + 30, it);
   }
+  if (r.legendary) {
+    const it = generateItem(p.level, 'legendary');
+    if (r.ancient) makeAncient(it);
+    if (p.bag.length < BAG_MAX) p.bag.push(it); else spawnDrop('item', p.x, p.y + 30, it);
+  }
+  if (r.flag) G.flags[r.flag] = true;
   if (r.petPoint) {
     const pet = G.pet.active && G.pet.owned[G.pet.active];
     if (pet) pet.pts += r.petPoint; else G.flags.petPointBank = (G.flags.petPointBank || 0) + r.petPoint;
@@ -173,7 +185,7 @@ function checkReady() {
     if (!q || q.s !== 'active' || q.n) continue;
     if (qState(id) === 'ready') {
       q.n = true;
-      banner('Küldetés teljesítve', `${QUESTS[id].name} – térj vissza a táborba`, 3.6, '#9fe69a');
+      banner('Küldetés teljesítve', `${QUESTS[id].name} – térj vissza: ${GIVER[QUESTS[id].giver]}`, 3.6, '#9fe69a');
       sfx('quest');
     }
   }
@@ -194,6 +206,13 @@ export function questEvent(type, data) {
   } else if (type === 'essence') {
     if (act('p1')) { G.quests.p1.c.ess = (G.quests.p1.c.ess || 0) + 1; prog('p1', 0); }
   }
+  // data-driven quests of the later chapters: on(type, data, counters) returns the objective index that advanced
+  for (const id of QUEST_ORDER) {
+    const Q = QUESTS[id];
+    if (!Q.on || !act(id)) continue;
+    const i = Q.on(type, data, G.quests[id].c);
+    if (typeof i === 'number') prog(id, i);
+  }
   checkReady();
 }
 
@@ -208,16 +227,36 @@ export function trackedQuest() {
   if (id) return { id, title: 'Új küldetés vár', lines: [], ready: false, hint: `Beszélj vele: ${GIVER[QUESTS[id].giver]}`, offer: true };
   return null;
 }
-const GIVER = { aldrik: 'Aldrik', kovacs: 'Alamahn', mira: 'Míra' };
+const GIVER = { aldrik: 'Aldrik', kovacs: 'Alamahn', mira: 'Míra', vaelen: 'Vaelen' };
 
 /** Where the minimap quest marker should point in the current area. */
 export function questTarget() {
   const t = trackedQuest();
   if (!t) return null;
   const inWaste = world.id === 'waste';
-  const npc = () => { const n = areas.waste.npcs.find((x) => x.id === QUESTS[t.id].giver); return inWaste ? { x: n.x, y: n.y } : exit(); };
   const exit = () => { const pt = world.portals[0]; return pt ? { x: pt.x, y: pt.y } : null; };
+  /** Route to a point in any area: direct, via the cave exit, the cave mouth or the waypoint. */
+  const route = (area, x, y) => {
+    if (area === world.id) return { x, y };
+    if (world.kind === 'cave') return exit();
+    const mouth = world.portals.find((pt) => pt.to === area);
+    if (mouth) return { x: mouth.x, y: mouth.y };
+    return world.waypoint ? { x: world.waypoint.x, y: world.waypoint.y } : null;
+  };
+  const npc = () => {
+    const giver = QUESTS[t.id].giver, vis = (n) => n.id === giver && (!n.when || n.when(G.flags));
+    const here = world.npcs.find(vis);
+    if (here) return { x: here.x, y: here.y };
+    const surf = surfaceOf();
+    const home = surf.npcs.find(vis);
+    if (home) return route(surf.id, home.x, home.y);
+    for (const id in areas) { const n = areas[id].npcs.find(vis); if (n) return route(surfaceOf(areas[id]).id, n.x, n.y); }
+    return null;
+  };
   if (t.ready || t.offer) return npc();
+  const Q = QUESTS[t.id];
+  if (Q.target) { const g = Q.target(counters(t.id), world, G); return g ? route(g.area, g.x, g.y) : null; }
+  if (!inWaste && world.exitTo !== 'waste') return world.waypoint ? { x: world.waypoint.x, y: world.waypoint.y } : exit();
   switch (t.id) {
     case 'm1': return inWaste ? { x: ZONES[1].x, y: ZONES[1].y } : exit();
     case 'k1': return inWaste ? { x: 2100, y: 3235 } : exit();
@@ -238,6 +277,14 @@ export function questTarget() {
 }
 
 /** '?' when the NPC has a quest to hand in, '!' when a new one is offered. */
+/** Ancient legendaries (Chapter III reward): 30% stronger affixes. */
+export function makeAncient(it) {
+  it.ancient = true;
+  it.name = `Ősi ${it.name}`;
+  for (const a of it.affixes) a.v = Math.max(1, Math.round(a.v * 1.3));
+  return it;
+}
+
 export function npcMarker(npcId) {
   let mark = null;
   for (const id of QUEST_ORDER) {

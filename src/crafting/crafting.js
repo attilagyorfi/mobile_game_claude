@@ -1,6 +1,6 @@
-// Blacksmith services: salvaging, item upgrades (+1..+5) and rune sockets.
+// Blacksmith services: salvaging, item upgrades (+1..+5, later +8 and +10) and rune sockets.
 import { G } from '../engine/state.js';
-import { RARITY, RARITY_ORDER, MAX_UPGRADE, sellValue } from '../loot/items.js';
+import { RARITY, RARITY_ORDER, maxUpgrade, sellValue } from '../loot/items.js';
 import { recalc } from '../player/stats.js';
 
 export const RUNES = {
@@ -48,7 +48,7 @@ export function upgradeCost(it) {
 
 export function canUpgrade(it) {
   const p = G.player, c = upgradeCost(it);
-  return (it.up || 0) < MAX_UPGRADE && p.gold >= c.gold && p.mats.dust >= c.dust && p.mats.ore >= c.ore;
+  return (it.up || 0) < maxUpgrade() && p.gold >= c.gold && p.mats.dust >= c.dust && p.mats.ore >= c.ore;
 }
 
 export function upgradeItem(it) {

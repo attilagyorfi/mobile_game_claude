@@ -7,10 +7,12 @@ import { STAT_KEYS, STAT_INFO, recalc, xpForLevel } from '../player/stats.js';
 import { MAX_POTIONS, POTION_PRICE, MANA_POTION_PRICE, gainXp } from '../player/player.js';
 import { QUESTS, QUEST_ORDER, qState, questObjectives, rewardLines } from '../quests/quests.js';
 import { NPCS, dialogFor } from '../npcs/npcs.js';
-import { PETS, PET_IDS, PET_MIN_LEVEL, MAX_UP, MAX_PSKILL, petXpFor, petStats, statCost, buyPet, setActivePet, upgradeStat, upgradeSkill } from '../pet/pet.js';
+import { petName, PETS, PET_IDS, PET_MIN_LEVEL, MAX_UP, MAX_PSKILL, petXpFor, petStats, statCost, buyPet, setActivePet, upgradeStat, upgradeSkill } from '../pet/pet.js';
 import { STORY } from '../story/story.js';
-import { SPELLS, SPELL_IDS, MAX_SKILL, spellLines } from '../spells/spells.js';
-import { SLOTS, SLOT_NAMES, RARITY, BAG_MAX, MAX_UPGRADE, describeAffix, affixLabel, itemName, sellValue, generateItem } from '../loot/items.js';
+import { WAYPOINTS } from '../chapters/maps.js';
+import { world, areas, surfaceOf } from '../world/world.js';
+import { SPELLS, SPELL_IDS, MAX_SKILL, spellLines, spellUnlocked, spellLockText } from '../spells/spells.js';
+import { SLOTS, SLOT_NAMES, RARITY, BAG_MAX, maxUpgrade, describeAffix, affixLabel, itemName, sellValue, generateItem } from '../loot/items.js';
 import { dropItem } from '../loot/drops.js';
 import { LEGENDARIES } from '../legendaries/legendaries.js';
 import { bagFull, findItem, equipFromBag, unequip, discard, compareItems } from '../inventory/inventory.js';
@@ -59,7 +61,7 @@ export function openMenu(id, arg) {
   const gameMenu = id !== 'title' && id !== 'death';
   if (gameMenu && G.mode !== 'play' && G.mode !== 'menu') return;
   if (id === 'pet' && !G.pet.active) return;
-  if (!current) { openedAt = performance.now(); fromCanvas = id === 'dialog'; }
+  if (!current) { openedAt = performance.now(); fromCanvas = id === 'dialog' || id === 'waypoint'; }
   current = id;
   sel = null; confirmNew = false; confirmDrop = null; note = '';
   if (id === 'shop') shopTab = 'trade';
@@ -89,7 +91,7 @@ export function refreshTopbar() {
   const p = G.player;
   if (!topbar || !p) return;
   topbar.querySelector('[data-menu="stats"]').classList.toggle('pulse', p.statPoints > 0);
-  const canSkill = p.skillPoints > 0 && SPELL_IDS.some((id) => p.skills[id] < MAX_SKILL && p.level >= SPELLS[id].req);
+  const canSkill = p.skillPoints > 0 && SPELL_IDS.some((id) => p.skills[id] < MAX_SKILL && spellUnlocked(id));
   topbar.querySelector('[data-menu="spells"]').classList.toggle('pulse', canSkill);
   const pet = G.pet.active && G.pet.owned[G.pet.active];
   const pb = topbar.querySelector('[data-menu="pet"]');
@@ -99,8 +101,26 @@ export function refreshTopbar() {
 }
 
 function finishStory() {
-  if (story.id === 'intro') G.flags.introSeen = true;
-  else { G.flags.outroSeen = true; G.banner = { text: 'I. fejezet vége', sub: 'Szabad játék: a puszta, a barlangok és a mellékküldetések tovább várnak', t: 0, life: 5, color: '#ffd84a' }; }
+  const S = STORY[story.id];
+  G.flags[S.flag] = true;
+  if (S.after) G.banner = { text: S.after[0], sub: S.after[1], t: 0, life: 5, color: '#ffd84a' };
+  else if (world.zones) G.banner = { text: world.name, sub: world.zones[0].name, t: 0, life: 3, color: '#e3c27a' };
+}
+
+function tplWaypoint() {
+  const rows = WAYPOINTS.map((W, i) => {
+    const open = W.open(G.flags), here = world.id === W.area || world.exitTo === W.area;
+    return `<div class="card ${open ? '' : 'unlearned'}" style="--c:${open ? '#8fd8ff' : '#4a4034'}">
+      <div class="chead"><b>${W.name}</b><small>${W.chapter}</small></div>
+      <p>${open ? W.camp : W.lock}</p>
+      <div class="cfoot">${here ? '<span class="tag">Itt vagy</span>' : open ? `<button data-act="wptravel" data-i="${i}">Utazás</button>` : '<span class="tag lock">Lezárva</span>'}</div>
+    </div>`;
+  }).join('');
+  return `${head('Útpont')}
+  <div class="pbody scroll">
+    <p class="muted">A rend rúnakövei összekötik a fejezetek táborait. A karaván – Aldrik, Míra és Alamahn – követ téged.</p>
+    <div class="cards three">${rows}</div>
+  </div>`;
 }
 
 // ---------- templates ----------
@@ -142,13 +162,13 @@ function tplSpells() {
   const p = G.player;
   const cards = SPELL_IDS.map((id) => {
     const S = SPELLS[id], lvl = p.skills[id];
-    const lockedByLevel = p.level < S.req;
+    const lockedByLevel = !spellUnlocked(id);
     const maxed = lvl >= MAX_SKILL;
     const now = lvl > 0 ? spellLines(id, lvl).map((l) => `<li>${l}</li>`).join('') : '';
     const next = !maxed ? spellLines(id, lvl + 1).map((l) => `<li>${l}</li>`).join('') : '';
     let btn;
     if (maxed) btn = '<span class="tag">Maximális szint</span>';
-    else if (lockedByLevel) btn = `<span class="tag lock">Feloldás: ${S.req}. szint</span>`;
+    else if (lockedByLevel) btn = `<span class="tag lock">${spellLockText(id)}</span>`;
     else btn = `<button data-act="skill" data-id="${id}" ${p.skillPoints > 0 ? '' : 'disabled'}>${lvl === 0 ? 'Megtanul' : 'Fejleszt'} (1 pont)</button>`;
     const pips = Array.from({ length: MAX_SKILL }, (_, i) => `<i class="${i < lvl ? 'on' : ''}"></i>`).join('');
     return `<div class="card ${lvl === 0 ? 'unlearned' : ''}" style="--c:${S.color}">
@@ -271,7 +291,9 @@ function tplPause() {
       <button class="ghost" data-act="debug">Tesztmód: ${G.settings.debug ? 'bekapcsolva' : 'kikapcsolva'}</button>
       ${G.settings.debug ? `<button data-act="cheat">+1000 Arany &amp; +1 Szint</button>
       <button data-act="cheatleg">Legendás tárgy dobása</button>
-      <button data-act="cheatmats">+50 Rúnapor &amp; Érc</button>` : ''}
+      <button data-act="cheatmats">+50 Rúnapor &amp; Érc</button>
+      <button data-act="cheatwp2">2. Fejezet Útpont feloldása</button>
+      <button data-act="cheatlvl5">+5 Szint</button>` : ''}
       <button class="ghost" data-act="title">Vissza a főmenübe</button>
     </div>
     <p class="note">${note || 'A játék automatikusan is ment: szintlépéskor, küldetéseknél, ládanyitáskor és menük bezárásakor.'}</p>
@@ -284,7 +306,7 @@ function tplTitle() {
   return `<div class="title">
     <p class="eyebrow">Sötét fantasy akció-RPG</p>
     <h1>Kies Puszta</h1>
-    <p class="sub">I. fejezet – Az égi jel öröksége. Az Ezüstláng Rendjének utolsó, négykezű varázslója a Menedéktáborból indul a démonok járta pusztára.</p>
+    <p class="sub">Az égi jel öröksége. Az Ezüstláng Rendjének utolsó, négykezű varázslója a Menedéktáborból indul – a Kies Pusztán át az Árnyéklápig, a két világ közti hasadék nyomában.</p>
     <div class="menu">
       ${save ? '<button data-act="continue">Folytatás</button>' : ''}
       <button class="${save ? 'ghost' : ''}" data-act="new">${confirmNew ? 'Biztos? A mentés törlődik – koppints újra' : 'Új játék'}</button>
@@ -305,7 +327,7 @@ function tplDeath() {
       <li><span>Teljesített küldetések</span><b>${QUEST_ORDER.filter((q) => qState(q) === 'done').length} / ${QUEST_ORDER.length}</b></li>
       <li><span>Összegyűjtött arany</span><b>${p.gold}</b></li>
     </ul>
-    <div class="menu"><button data-act="respawn">Újraéledés a Menedéktáborban</button></div>
+    <div class="menu"><button data-act="respawn">Újraéledés: ${(surfaceOf().zones.find((z) => z.id === 'camp' || z.safe) || surfaceOf().zones[0]).name}</button></div>
     <p class="note">A szinted, a felszerelésed és a küldetéseid megmaradnak.</p>
   </div>`;
 }
@@ -366,8 +388,9 @@ function tplPet() {
   return `${head('Varázsállat')}
   <div class="pbody scroll two">
     <div>
-      <p class="lead"><b style="color:${P.color}">${P.name}</b> · ${P.role} · ${d.lvl}. szint · XP ${d.xp} / ${petXpFor(d.lvl)}</p>
+      <p class="lead"><b style="color:${P.color}">${petName(id)}</b> · ${P.role} · ${d.lvl}. szint · XP ${d.xp} / ${petXpFor(d.lvl)}</p>
       <p class="muted">${P.desc}</p>
+      ${G.flags.petEvo ? '<p class="note left">Ébredt alak: +35% életerő és sebzés, 25%-kal rövidebb töltési idő.</p>' : ''}${G.flags.petSyn ? '<p class="note left">Lélekkötés: a társ minden találata a hős utolsó varázslatának elemével sújt.</p>' : ''}
       <p class="points ${d.pts ? 'has' : ''}">Fejlesztési pont: <b>${d.pts}</b> · Képességpont: <b>${d.sp}</b> · Arany: <b>${p.gold}</b></p>
       ${rows}
       <p class="cap">Társaid</p>
@@ -457,10 +480,10 @@ function shopForge() {
   const it = sel && findItem(sel.where, sel.key);
   let detail = '<p class="muted">Válassz tárgyat a fejlesztéshez vagy a szétbontáshoz.</p>';
   if (it) {
-    const maxed = (it.up || 0) >= MAX_UPGRADE, c = upgradeCost(it), y = salvageYield(it);
+    const maxed = (it.up || 0) >= maxUpgrade(), c = upgradeCost(it), y = salvageYield(it);
     const need = (have, n, label) => `<span class="${have >= n ? '' : 'lack'}">${n} ${label}</span>`;
     detail = `<div class="item">${itemHtml(it)}</div>
-      ${maxed ? '<p class="note left">Ez a tárgy elérte a legmagasabb (+5) fejlesztést.</p>' : `<p class="cost">+${(it.up || 0) + 1} ára: ${need(p.gold, c.gold, 'arany')} · ${need(p.mats.dust, c.dust, 'Rúnapor')}${c.ore ? ` · ${need(p.mats.ore, c.ore, 'Sötét Érc')}` : ''} <small>(minden érték +10%)</small></p>`}
+      ${maxed ? `<p class="note left">Ez a tárgy elérte a jelenleg elérhető legmagasabb (+${maxUpgrade()}) fejlesztést.${maxUpgrade() < 8 ? ' Alamahn a Megtört Bástya terveiből tanulhatna többet.' : maxUpgrade() < 10 ? ' A Bukott Főváros ősi kohója még ennél is többre képes.' : ''}</p>` : `<p class="cost">+${(it.up || 0) + 1} ára: ${need(p.gold, c.gold, 'arany')} · ${need(p.mats.dust, c.dust, 'Rúnapor')}${c.ore ? ` · ${need(p.mats.ore, c.ore, 'Sötét Érc')}` : ''} <small>(minden érték +10%)</small></p>`}
       <div class="actions">
         <button data-act="upgrade" ${canUpgrade(it) ? '' : 'disabled'}>${maxed ? 'Maximális' : `Fejlesztés +${(it.up || 0) + 1}`}</button>
         ${sel.where === 'bag' ? `<button class="ghost danger" data-act="salvage" data-key="${it.id}">Szétbontás (+${y.dust} por${y.ore ? `, +${y.ore} érc` : ''})</button>` : ''}
@@ -515,7 +538,7 @@ function tplShop() {
 function tplStory() {
   const S = STORY[story.id], last = story.page >= S.pages.length - 1;
   return `<div class="title story">
-    <p class="eyebrow">${story.id === 'intro' ? 'Prológus' : 'Az I. fejezet vége'} · ${story.page + 1} / ${S.pages.length}</p>
+    <p class="eyebrow">${S.eyebrow} · ${story.page + 1} / ${S.pages.length}</p>
     <h2>${S.title}</h2>
     <p class="storytext">${esc(S.pages[story.page])}</p>
     <div class="menu">
@@ -525,7 +548,7 @@ function tplStory() {
   </div>`;
 }
 
-const TPL = { stats: tplStats, spells: tplSpells, equip: tplEquip, pause: tplPause, title: tplTitle, death: tplDeath, quests: tplQuests, pet: tplPet, petshop: tplPetshop, dialog: tplDialog, shop: tplShop, story: tplStory };
+const TPL = { stats: tplStats, spells: tplSpells, equip: tplEquip, pause: tplPause, title: tplTitle, death: tplDeath, quests: tplQuests, pet: tplPet, petshop: tplPetshop, dialog: tplDialog, shop: tplShop, story: tplStory, waypoint: tplWaypoint };
 
 function render() {
   if (!current) return;
@@ -555,7 +578,7 @@ function onClick(e) {
       break;
     case 'skill': {
       const id = b.dataset.id;
-      if (p.skillPoints > 0 && p.skills[id] < MAX_SKILL && p.level >= SPELLS[id].req) { p.skills[id]++; p.skillPoints--; sfx('item'); }
+      if (p.skillPoints > 0 && p.skills[id] < MAX_SKILL && spellUnlocked(id)) { p.skills[id]++; p.skillPoints--; sfx('item'); }
       break;
     }
     case 'pick':
@@ -644,6 +667,18 @@ function onClick(e) {
       p.mats.dust += 50; p.mats.ore += 50;
       note = `Tesztmód: +50 Rúnapor és +50 Sötét Érc (összesen ${p.mats.dust} / ${p.mats.ore}).`;
       break;
+    case 'cheatwp2': G.flags.wp2 = true; note = 'Tesztmód: az Árnyékláp Útpontja feloldva – keresd a rúnakövet a táborban.'; break;
+    case 'cheatlvl5':
+      for (let i = 0; i < 5; i++) gainXp(xpForLevel(p.level) - p.xp);
+      note = `Tesztmód: ${p.level}. szint.`;
+      break;
+    case 'wptravel': {
+      const W = WAYPOINTS[+b.dataset.i], a = areas[W.area];
+      if (!W.open(G.flags)) break;
+      closeMenu();
+      G.hooks.travel(W.area, a.start.x, a.start.y);
+      return;
+    }
     case 'ambient': G.settings.ambient = !G.settings.ambient; setAmbientOn(G.settings.ambient); break;
     case 'sfxtoggle': G.settings.sfx = !G.settings.sfx; setMuted(!G.settings.sfx); break;
     case 'fullscreen': {

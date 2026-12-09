@@ -82,6 +82,19 @@ function icon(ctx, id, r, color) {
     ctx.lineWidth = 3;
     ctx.beginPath(); ctx.moveTo(3, -1); ctx.lineTo(13, -14); ctx.moveTo(-1, -4); ctx.lineTo(5, -15); ctx.moveTo(6, 3); ctx.lineTo(15, -6); ctx.stroke();
     ctx.fillStyle = '#ffe7a0'; ctx.beginPath(); ctx.arc(-4, 6, 3.4, 0, TAU); ctx.fill();
+  } else if (id === 'vortex') {
+    ctx.lineWidth = 2.8;
+    for (let i = 0; i < 3; i++) {
+      ctx.beginPath();
+      for (let k = 0; k <= 10; k++) { const f = k / 10, a = (i / 3) * TAU + f * 3.4, r = 15 * (1 - f); if (k) ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r); else ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r); }
+      ctx.stroke();
+    }
+    ctx.beginPath(); ctx.arc(0, 0, 3, 0, TAU); ctx.fill();
+  } else if (id === 'ascend') {
+    // four raised hands around a star
+    ctx.lineWidth = 3;
+    for (const [x, y] of [[-11, -2], [-5, -10], [5, -10], [11, -2]]) { ctx.beginPath(); ctx.moveTo(x * 0.5, 10); ctx.lineTo(x, y); ctx.stroke(); ctx.beginPath(); ctx.arc(x, y - 2, 2.6, 0, TAU); ctx.fill(); }
+    ctx.fillStyle = '#fff6d0'; ctx.beginPath(); ctx.arc(0, -15, 3, 0, TAU); ctx.fill();
   } else if (id === 'dash') {
     ctx.lineWidth = 3.4;
     ctx.beginPath(); ctx.moveTo(-10, -9); ctx.lineTo(-1, 0); ctx.lineTo(-10, 9); ctx.moveTo(1, -9); ctx.lineTo(10, 0); ctx.lineTo(1, 9); ctx.stroke();
@@ -146,7 +159,7 @@ function button(ctx, b, time) {
     padlock(ctx, b.r);
     ctx.font = `${Math.round(9.5 * s)}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillStyle = '#b9a47a';
-    ctx.fillText(`${SPELLS[b.id].req}. szint`, 0, b.r * 0.62);
+    ctx.fillText(p.level >= SPELLS[b.id].req ? 'Tanuld meg' : `${SPELLS[b.id].req}. szint`, 0, b.r * 0.62);
   } else {
     ctx.globalAlpha = noMana || cd > 0 ? 0.35 : 1;
     icon(ctx, b.id, b.id === 'attack' ? b.r * 0.72 : b.r * 0.8, color);
@@ -322,8 +335,8 @@ export function drawHUD(ctx, time) {
   // minimap (top right) with place name and gold underneath
   const M = L.minimap;
   drawMinimap(ctx, M, time);
-  const z = world.id === 'waste' ? zoneAt(p.x, p.y) : null;
-  const place = world.id !== 'waste' ? world.name : z ? z.name : 'A Kies Puszta';
+  const z = zoneAt(p.x, p.y);
+  const place = z ? z.name : world.name;
   ctx.font = `600 ${Math.round(10.5 * s)}px ${FONT}`; ctx.textAlign = 'right'; ctx.textBaseline = 'top';
   outlined(ctx, place, M.x - 7 * s, M.y + 1 * s, '#d9c9a4');
   outlined(ctx, `${p.gold} arany`, M.x - 7 * s, M.y + 15 * s, '#ffd84a');

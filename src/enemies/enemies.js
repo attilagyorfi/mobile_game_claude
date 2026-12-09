@@ -2,7 +2,8 @@
 import { G, addText, shake, banner } from '../engine/state.js';
 import { TAU, rand, clamp } from '../engine/utils.js';
 import { emit, burst, drawGlow } from '../engine/particles.js';
-import { world, resolveColliders, pointBlocked, inCamp, CAMP, freeSpot } from '../world/world.js';
+import { world, resolveColliders, pointBlocked, inCamp, freeSpot } from '../world/world.js';
+import { TYPES2, makeAI, drawType2, deathBurst } from './types2.js';
 import { damagePlayer, gainXp } from '../player/player.js';
 import { rollDrops } from '../loot/drops.js';
 import { questEvent } from '../quests/quests.js';
@@ -20,6 +21,13 @@ export const ENEMY_TYPES = {
   malakor: { name: 'Malakor, a Dimenzió Hírnöke', hp: 1050, speed: 96, dmg: 24, r: 30, h: 126, xp: 900, mass: 10, ai: 'malakor', boss: true },
 };
 
+Object.assign(ENEMY_TYPES, TYPES2);
+ENEMY_TYPES.wraith.float = true; ENEMY_TYPES.malakor.float = true;
+ENEMY_TYPES.skeleton.gore = 'bone'; ENEMY_TYPES.wraith.gore = 'dark';
+
+/** Torment (Kín) raises enemy health and damage in the endgame. */
+export const tormentLevel = () => (G.flags && G.flags.torment) || 0;
+
 /**
  * o: { elite, name, tag, variant, hpMul, pack, slot, aggro, patrol, summoned }
  * Enemies start idle at their home position and only attack once the hero
@@ -28,15 +36,16 @@ export const ENEMY_TYPES = {
 export function spawnEnemy(type, x, y, L, o = {}) {
   const T = ENEMY_TYPES[type];
   const elite = !!o.elite;
-  const hp = T.hp * (1 + 0.22 * (L - 1)) * (elite ? ELITE_HP : 1) * (o.hpMul || 1);
+  const tor = tormentLevel();
+  const hp = T.hp * (1 + 0.22 * (L - 1)) * (elite ? ELITE_HP : 1) * (o.hpMul || 1) * (1 + 0.6 * tor);
   const e = {
-    type, x, y, L, elite, boss: !!T.boss, tag: o.tag || null, variant: o.variant || null,
+    type, x, y, L, elite, boss: !!T.boss, legend: !!T.legend || !!o.legend, endless: !!o.endless, tag: o.tag || null, variant: o.variant || null,
     name: o.name || (elite ? `Elit ${T.name.toLowerCase()}` : T.name),
     r: T.r * (elite ? 1.2 : 1), h: T.h * (elite ? 1.25 : 1), mass: T.mass * (elite ? 2 : 1),
     maxHp: hp, hp,
     speed: T.speed * rand(0.92, 1.08),
-    dmg: T.dmg * (1 + 0.12 * (L - 1)) * (elite ? 1.4 : 1),
-    xp: Math.round(T.xp * (1 + 0.15 * (L - 1)) * (elite ? 3 : 1)),
+    dmg: T.dmg * (1 + 0.12 * (L - 1)) * (elite ? 1.4 : 1) * (1 + 0.3 * tor),
+    xp: Math.round(T.xp * (1 + 0.15 * (L - 1)) * (elite ? 3 : 1) * (1 + 0.5 * tor) * (o.summoned ? 0.3 : 1)),
     hx: x, hy: y, mode: 'idle', aggroR: o.aggro || (T.boss ? 340 : 300), leash: T.boss ? 640 : 780,
     pack: o.pack || null, slot: o.slot || null, patrol: o.patrol || null, patrolI: 0,
     wanderT: rand(0, 3), wx: x, wy: y, returnT: 0, target: null, tele: [], teleT: 1, summoned: !!o.summoned,
@@ -57,7 +66,7 @@ function aggro(e, alert = true) {
   e.state = 'chase';
   if (e.boss && G.boss !== e) {
     G.boss = e;
-    banner(e.name.toUpperCase(), e.type === 'malakor' ? '„A te világod már az Uramé…”' : 'Felébredt', 3.4, '#d05cff');
+    banner(e.name.toUpperCase(), e.type === 'malakor' ? '„A te világod már az Uramé…”' : ENEMY_TYPES[e.type].quote || 'Felébredt', 3.4, '#d05cff');
     sfx('boss');
   }
   // the rest of the pack joins the fight
@@ -81,6 +90,7 @@ export function damageEnemy(e, base, o = {}) {
   let dmg = base, crit = false;
   if (!o.raw) {
     dmg = base * d.spellMult * (1 + (d.spellBonus[o.spell] || 0) / 100);
+    if (G.player.ascendT > 0) dmg *= 1 + (G.player.ascendBonus || 0);
     crit = Math.random() < d.crit;
     if (crit) dmg *= 1.8;
   } else if (o.crit) crit = true; // combo shards: damage already includes the crit
@@ -128,17 +138,20 @@ function killEnemy(e) {
     burst('bone', e.x, cy, 30, 300, 1.0, 5, 0, 2, 500);
     shake(14);
     G.flash = 0.6;
-    if (e.type === 'malakor') {
-      banner('MALAKOR ELBUKOTT', 'A Hírnök hangja még visszhangzik…', 4, '#ffd84a');
-      G.pendingStory = { id: 'outro', t: 3.4 };
+    const BT = ENEMY_TYPES[e.type];
+    if (e.type === 'malakor' || BT.story) {
+      if (BT.fall) banner(BT.fall[0], BT.fall[1], 4, '#ffd84a'); else banner('MALAKOR ELBUKOTT', 'A Hírnök hangja még visszhangzik…', 4, '#ffd84a');
+      G.pendingStory = { id: BT.story || 'outro', t: 3.4 };
       for (const o of G.enemies) if (o.summoned && !o.dead) o.hp = 0, o.dead = true;
-    } else banner('AZ ŐRZŐ ELBUKOTT', e.name, 4, '#ffd84a');
+    } else banner(e.endless ? 'A HASADÉK ŐRE ELBUKOTT' : 'AZ ŐRZŐ ELBUKOTT', e.name, 4, '#ffd84a');
     sfx('boom'); sfx('level');
     G.projectiles.length = 0;
     if (e.tag) G.flags[e.tag] = true;
   } else {
-    const kind = e.type === 'skeleton' ? 'bone' : e.type === 'wraith' ? 'dark' : 'blood';
-    burst(kind, e.x, cy, 14, 190, 0.6, 5, 0, 2.5, e.type === 'wraith' ? -80 : 420);
+    const ET = ENEMY_TYPES[e.type], kind = ET.gore || 'blood';
+    burst(kind, e.x, cy, 14, 190, 0.6, 5, 0, 2.5, ET.float ? -80 : 420);
+    if (ET.deathBurst) deathBurst(e);
+    if (e.tag) G.flags[e.tag] = true;
     burst('smoke', e.x, cy, 5, 50, 0.7, 12, 18, 1.5, -30);
     if (e.elite) { burst('gold', e.x, cy, 18, 220, 0.8, 6); G.run.elites++; onEliteDeath(e); }
     sfx('enemyDie');
@@ -388,6 +401,8 @@ const AI = {
   },
 };
 
+Object.assign(AI, makeAI({ move, hit, shoot, slamBlast, spawn: spawnEnemy }));
+
 function idleAI(e, dt, p, dp) {
   // slow wandering around the home spot, or walking a patrol route
   e.wanderT -= dt;
@@ -423,7 +438,7 @@ const active = [];
 export function updateEnemies(dt) {
   const p = G.player, pet = G.petEnt;
   const list = G.enemies;
-  const waste = world.id === 'waste';
+  const camp = world.camp;
   active.length = 0;
   for (let i = 0; i < list.length; i++) {
     const e = list[i];
@@ -443,6 +458,7 @@ export function updateEnemies(dt) {
       if (Math.random() < dt * 10) emit('fire', e.x + rand(-8, 8), e.y - rand(6, e.h), 0, -50, 0.4, 6, 4);
       if (e.hp <= 0) { killEnemy(e); continue; }
     }
+    if (e.owner && (e.owner.dead || e.owner.mode !== 'aggro')) { e.dead = true; burst('dark', e.x, e.y - 14, 8, 90, 0.4, 7); continue; } // minions fade with their master
     if (e.aff) updateElite(e, dt);
     if (e.acc > 0) { e.accT += dt; if (e.accT >= 0.32) flushAcc(e); }
     e.x += e.kx * dt; e.y += e.ky * dt;
@@ -473,13 +489,13 @@ export function updateEnemies(dt) {
         }
       }
     }
-    if (e.type === 'wraith' || e.type === 'malakor') { e.x = clamp(e.x, 30, world.w - 30); e.y = clamp(e.y, 40, world.h - 30); if (world.grid) resolveColliders(e, e.r * 0.5); }
+    if (ENEMY_TYPES[e.type].float) { e.x = clamp(e.x, 30, world.w - 30); e.y = clamp(e.y, 40, world.h - 30); if (world.grid) resolveColliders(e, e.r * 0.5); }
     else resolveColliders(e, e.r * 0.7);
     // the camp is a sanctuary: nothing hostile may enter
-    if (waste) {
-      const cx = e.x - CAMP.x, cy = e.y - CAMP.y, cd = Math.hypot(cx, cy) || 1;
-      if (cd < CAMP.r + 46) {
-        e.x = CAMP.x + (cx / cd) * (CAMP.r + 46); e.y = CAMP.y + (cy / cd) * (CAMP.r + 46);
+    if (camp) {
+      const cx = e.x - camp.x, cy = e.y - camp.y, cd = Math.hypot(cx, cy) || 1;
+      if (cd < camp.r + 46) {
+        e.x = camp.x + (cx / cd) * (camp.r + 46); e.y = camp.y + (cy / cd) * (camp.r + 46);
         if (e.mode === 'aggro') startReturn(e);
       }
     }
@@ -771,7 +787,8 @@ export function drawEnemy(ctx, e, time) {
   ctx.save();
   if (e.elite) ctx.scale(1.25, 1.25);
   else if (e.small) ctx.scale(0.8, 0.8);
-  if (e.type === 'skeleton') drawSkeleton(ctx, e);
+  if (drawType2(ctx, e, time)) { /* later-chapter enemy */ }
+  else if (e.type === 'skeleton') drawSkeleton(ctx, e);
   else if (e.type === 'hound') drawHound(ctx, e);
   else if (e.type === 'wraith') drawWraith(ctx, e, time);
   else if (e.type === 'scout') drawScout(ctx, e);

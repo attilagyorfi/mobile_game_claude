@@ -2,6 +2,7 @@
 // Left half: joystick area (+ quest tracker under the DOM top bar).
 // Right side: action buttons, potions, minimap in the top-right corner.
 import { G } from '../engine/state.js';
+import { spellUnlocked } from '../spells/spells.js';
 
 export function getLayout() {
   const { w, h, ui: s } = G.view;
@@ -16,9 +17,12 @@ export function getLayout() {
     { id: 'potion', x: w - 46 * s, y: h - 198 * s, r: 23 * s },
     { id: 'manapotion', x: w - 46 * s, y: h - 250 * s, r: 21 * s },
   ];
+  // the two story spells only take a slot once the hero may learn them
+  if (G.player && (G.player.skills.vortex > 0 || spellUnlocked('vortex'))) buttons.push({ id: 'vortex', x: ax - 128 * s, y: ay - 58 * s, r: 25 * s });
+  if (G.player && (G.player.skills.ascend > 0 || spellUnlocked('ascend'))) buttons.push({ id: 'ascend', x: ax - 36 * s, y: ay - 148 * s, r: 27 * s });
   // the companion's active ability, once it has been learned
   const pet = G.pet.active && G.pet.owned[G.pet.active];
-  if (pet && pet.act > 0 && G.petEnt) buttons.push({ id: 'pet', x: ax - 150 * s, y: ay - 40 * s, r: 22 * s });
+  if (pet && pet.act > 0 && G.petEnt) buttons.push({ id: 'pet', x: ax - 176 * s, y: ay + 14 * s, r: 22 * s });
   const mm = 84 * s;
   return {
     hpOrb: { x: 48 * s, y: h - 54 * s, r: 36 * s },

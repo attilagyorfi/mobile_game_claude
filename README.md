@@ -68,3 +68,14 @@ Space dash, Q / Z potions, E interact, R companion ability, M map, J quest log, 
 - **Audio**: procedural surface wind + drone, echoing cave ambience; separate *Háttérhang* and
   *Hangeffektek* switches in the pause menu.
 - **Test mode** adds "Legendás tárgy dobása" and "+50 Rúnapor & Érc".
+
+## Chapter II – Az Árnyékláp (v4)
+
+- **Waypoints**: a rune stone in every camp. The second one opens after Malakor falls; the caravan (Aldrik, Míra, Alamahn) travels with the hero.
+- **Map** `marsh` (5200×5200): Őrtorony Tábora, Elátkozott Lápvidék (swamp pools slow by 20%, dash ignores them), Megtört Bástya, Szakadt Horgonyok Mezeje, Obszidián Udvar. 12 chests, own fog, minimap and ambience.
+- **Dungeons**: A Rend Rejtett Szentélye (first meeting with Vaelen) and the Elárasztott Kripta.
+- **Quests**: main chain `n1`–`n5` ending with the two-phase boss Vorgath (guaranteed legendary); side quests `k3` (upgrades up to +8) and `p2` (pet awakening: +35% stats, shorter cooldown, new look).
+- **Spell 5 – Dimenzió-örvény** (taught by Vaelen): pulls enemies together and deals shadow damage. Vaelen also resets stat/skill points for gold.
+- **Enemies**: Lápi dögvész (poison cloud on death), Megszállott lovag (shield charge), Árnyékidéző (summons shades), Dimenzió-vadász (blinks behind the hero).
+- Code: `src/chapters/` (map specs, generic outdoor builder, quests), `src/enemies/types2.js`, `src/world/sprites2.js`. Areas, zones, quests and quest targets are data-driven, so later chapters only add specs.
+- Debug buttons: "2. Fejezet Útpont feloldása", "+5 Szint".

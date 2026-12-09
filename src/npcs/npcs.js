@@ -4,6 +4,10 @@ import { TAU } from '../engine/utils.js';
 import { drawGlow } from '../engine/particles.js';
 import { QUESTS, QUEST_ORDER, qState, questObjectives, acceptQuest, turnInQuest, rewardLines, npcMarker } from '../quests/quests.js';
 import { PET_MIN_LEVEL } from '../pet/pet.js';
+import { respecCost, respec } from '../player/player.js';
+import { questEvent } from '../quests/quests.js';
+import { saveGame } from '../save/save.js';
+import { sfx } from '../audio/audio.js';
 
 export const NPCS = {
   aldrik: {
@@ -40,6 +44,20 @@ export const NPCS = {
       ] },
     ],
   },
+  vaelen: {
+    name: 'Vaelen', title: 'az Árnyékmágus', color: '#c9a8ff',
+    greet: ['Testvérem. Az árnyék megtanított várni – de rád megérte.'],
+    lore: [
+      { label: 'Hogyan élted túl a rend bukását?', text: [
+        'Tízéves voltam. Amikor a szentély fala megrepedt, nem a lángok felé futottam, hanem a repedésbe. Húsz évig éltem a két világ közti árnyékban.',
+        'Ott nincs éjjel és nappal, csak az Űr suttogása. Megtanultam hallgatni rá anélkül, hogy felelnék neki. Te vagy az első élő négykezű, akit azóta látok.',
+      ] },
+      { label: 'Mi az az Űr?', text: [
+        'Nem démon és nem isten. Egy éhség, amelynek neve van: Xar’Thul. A rend egykor bezárta a világok közé – az égi jel, amely alatt születtél, a zár utolsó szikrája volt.',
+        'Malakor a hírnöke volt, Vorgath a hadura. Ő maga pedig már itt ül valahol a királyság szívében.',
+      ] },
+    ],
+  },
 };
 
 // ---------- dialogue ----------
@@ -48,6 +66,17 @@ export const NPCS = {
 
 export function dialogFor(id) {
   const N = NPCS[id];
+  // first meeting with the other survivor of the order, deep in the hidden sanctum
+  if (id === 'vaelen' && !G.flags.vaelenMet) {
+    return {
+      text: [
+        'Állj. …Négy kéz. Hát igaz, amit a Katakomba hamuja súgott: nem én vagyok az utolsó.',
+        'A nevem Vaelen. A rend Árnyékmágusnak nevelt volna, ha marad, aki neveljen. A pecsétet kerestem, amit te vittél el – és jól tetted, nálad jobb helyen van.',
+        'Az Őr, akit legyőztél, a mesterem volt valaha. Köszönöm, hogy nyugalmat adtál neki. Menj vissza a táborotokba; követlek. Sok mindent kell elmondanom arról, ami a ködön túl vár.',
+      ],
+      options: [{ label: 'A táborban találkozunk', run: () => { G.flags.vaelenMet = true; sfx('quest'); questEvent('talk', 'vaelen'); saveGame(); return null; } }],
+    };
+  }
   const root = () => {
     const options = [];
     for (const q of QUEST_ORDER) {
@@ -71,11 +100,22 @@ export function dialogFor(id) {
         options: [{ label: 'Vissza', run: root }],
       }) });
     }
-    if (id === 'kovacs') options.push({ label: 'Kereskedés (italok, eladás)', run: () => 'shop' });
+    if (id === 'kovacs') options.push({ label: 'Műhely: kereskedés, kovácsolás, rúnák', run: () => 'shop' });
+    if (id === 'vaelen') {
+      const cost = respecCost();
+      options.push({ label: `Újraosztás: tulajdonság- és képességpontok visszaadása (${cost} arany)`, run: () => ({
+        text: ['Az árnyékban megtanultam elfelejteni, amit a kezem tud. Ha kéred, a tiédet is megtanítom rá: minden elosztott pontodat visszakapod, és újra eloszthatod őket.', `Ára: ${cost} arany. (Aranyad: ${G.player.gold})`],
+        options: [
+          { label: G.player.gold >= cost ? 'Legyen – osszuk újra' : 'Nincs elég aranyad', cls: G.player.gold >= cost ? 'quest' : 'ghost', run: () => (respec() ? { text: ['Kész. A négy kezed újra tiszta lap – oszd el bölcsen a pontjaidat a Karakterlapon és a Varázskönyvben.'], options: [{ label: 'Köszönöm', run: root }] } : root()) },
+          { label: 'Még nem', cls: 'ghost', run: root },
+        ],
+      }) });
+    }
     for (const l of N.lore) options.push({ label: l.label, run: () => ({ text: l.text, options: [{ label: 'Vissza', run: root }] }) });
     options.push({ label: 'Viszlát', cls: 'ghost', run: () => null });
     let text = N.greet;
-    if (id === 'aldrik' && qState('m4') === 'done') text = ['Az első fejezet véget ért, de a puszta még tele van veszéllyel. Járd be szabadon – a repedéseken túl úgyis ránk vár a folytatás.'];
+    if (id === 'aldrik' && qState('m4') === 'done' && !G.flags.ch2) text = ['Malakor elbukott, és a tábor szélén felizzott a rend ősi Útpontja. Ha készen állsz, beszéljünk arról, hová vezet.'];
+    else if (id === 'aldrik' && G.flags.ch2) text = ['Öreg csontjaimnak nem tesz jót ez az út, de ahol te jársz, gyermekem, ott a helyem. Miben segíthetek?'];
     return { text, options };
   };
   return root();
@@ -137,6 +177,20 @@ export function drawNpc(ctx, n, time) {
     ctx.globalCompositeOperation = 'lighter';
     const wy = -38 + Math.sin(time * 3) * 3;
     drawGlow(ctx, 'heal', 19, wy, 9, 0.9); drawGlow(ctx, 'white', 19, wy, 3, 0.9);
+    ctx.globalCompositeOperation = 'source-over';
+  } else if (n.id === 'vaelen') {
+    // shadow mage: tall dark robe, silver hair, four thin arms folded, violet eyes
+    ctx.strokeStyle = '#2a2034'; ctx.lineWidth = 3.2; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(-9, -36); ctx.lineTo(-17, -24); ctx.lineTo(-10, -18); ctx.moveTo(9, -36); ctx.lineTo(17, -24); ctx.lineTo(10, -18); ctx.stroke();
+    body(ctx, '#2a2034', '#c9a8ff', 12);
+    ctx.strokeStyle = '#3a2c48'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(-8, -32); ctx.lineTo(4, -26); ctx.moveTo(8, -32); ctx.lineTo(-4, -24); ctx.stroke();
+    ctx.fillStyle = '#c8b4a8'; ctx.strokeStyle = '#0c0807'; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.arc(0, -49, 7, 0, TAU); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#d8d6e0';
+    ctx.beginPath(); ctx.moveTo(-8, -46); ctx.quadraticCurveTo(-10, -60, 0, -58); ctx.quadraticCurveTo(9, -58, 7, -50); ctx.quadraticCurveTo(0, -56, -4, -44); ctx.closePath(); ctx.fill();
+    ctx.globalCompositeOperation = 'lighter';
+    drawGlow(ctx, 'dark', 3, -49, 3.2, 1); drawGlow(ctx, 'dark', 0, -30, 26, 0.25 + Math.sin(time * 2) * 0.08);
     ctx.globalCompositeOperation = 'source-over';
   } else {
     // blacksmith: broad shoulders, leather apron, hammer over the shoulder

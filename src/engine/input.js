@@ -134,6 +134,8 @@ export function initInput(canvas) {
       else if (e.code === 'Digit1') input.queue.push('lightning');
       else if (e.code === 'Digit2') input.queue.push('frost');
       else if (e.code === 'Digit3') input.queue.push('hellfire');
+      else if (e.code === 'Digit4') input.queue.push('vortex');
+      else if (e.code === 'Digit5') input.queue.push('ascend');
     }
     if (input.onKey) input.onKey(e.code);
   });

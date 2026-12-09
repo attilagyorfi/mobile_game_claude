@@ -5,7 +5,10 @@ import { G } from '../engine/state.js';
 import { TAU, mulberry32, clamp, angleDiff, rand } from '../engine/utils.js';
 import { drawGlow, emit } from '../engine/particles.js';
 import * as S from './sprites.js';
-import { buildDungeon, drawCaveTiles } from '../dungeon/dungeon.js';
+import * as S2 from './sprites2.js';
+import { buildDungeon, drawCaveTiles, DUNGEON_IDS } from '../dungeon/dungeon.js';
+import { OUTDOOR_SPECS } from '../chapters/maps.js';
+import { buildOutdoor } from '../chapters/outdoor.js';
 
 export const CAMP = { x: 620, y: 4180, r: 340 };
 export const RITUAL = { x: 4150, y: 680, r: 235 };
@@ -91,6 +94,28 @@ function buildSprites() {
     cryptWall: S.makeStoneTile(rng, '#1c1a18', '90,84,76', '0,0,0'),
     riftFloor: S.makeStoneTile(rng, '#4b4250', '200,170,220', '18,10,24'),
     riftWall: S.makeStoneTile(rng, '#17121b', '90,70,110', '0,0,0'),
+    // --- later chapters ---
+    marsh: S2.makeTintGround(rng, { base: '#3f4a3e', patches: ['30,52,44', '70,78,50', '24,30,28'], dark: '14,20,16', light: '150,170,130' }),
+    city: S2.makeTintGround(rng, { base: '#4d474b', patches: ['70,60,72', '40,36,40', '86,74,66'], dark: '18,14,18', light: '190,180,190', slabs: true }),
+    tower: S2.makeTower(),
+    walls: [S2.makeWall(rng, false), S2.makeWall(rng, true), S2.makeWall(rng, true)],
+    anchor: S2.makeAnchor('#d05cff'),
+    sealPylon: S2.makeAnchor('#ff4a5a'),
+    waypoint: S2.makeWaypoint(),
+    columns: [S2.makeColumn(rng, false), S2.makeColumn(rng, true), S2.makeColumn(rng, true)],
+    statue: S2.makeStatue(),
+    reeds: [S2.makeReeds(rng), S2.makeReeds(rng), S2.makeReeds(rng)],
+    banners: [S2.makeBanner('#7a2430'), S2.makeBanner('#2c3f6a')],
+    throne: S2.makeThrone(),
+    obsidian: [S.makeRock(rng, true, '#b04cff'), S.makeRock(rng, true, '#ff4a7a'), S.makeRock(rng, false, '#b04cff')],
+    sanctumFloor: S.makeStoneTile(rng, '#4f5560', '180,200,230', '14,18,26'),
+    sanctumWall: S.makeStoneTile(rng, '#171a20', '80,96,120', '0,0,0'),
+    floodFloor: S.makeStoneTile(rng, '#3f524c', '150,200,180', '10,24,20'),
+    floodWall: S.makeStoneTile(rng, '#111a18', '60,100,90', '0,0,0'),
+    archiveFloor: S.makeStoneTile(rng, '#5f5346', '230,200,150', '26,18,10'),
+    archiveWall: S.makeStoneTile(rng, '#1d1712', '120,96,60', '0,0,0'),
+    forgeFloor: S.makeStoneTile(rng, '#4a3a3c', '255,150,120', '24,8,10'),
+    forgeWall: S.makeStoneTile(rng, '#190e10', '140,50,50', '0,0,0'),
   };
 }
 
@@ -107,7 +132,7 @@ function distToRoad(x, y) {
 
 function buildWaste() {
   const rng = mulberry32(20240613);
-  const a = newArea({ id: 'waste', name: 'A Kies Puszta', w: 4800, h: 4800, pattern: SPR.ground, start: { x: 650, y: 4255 } });
+  const a = newArea({ id: 'waste', name: 'A Kies Puszta', chapter: 1, w: 4800, h: 4800, pattern: SPR.ground, start: { x: 650, y: 4255 }, zones: ZONES, camp: CAMP, arena: RITUAL, waypoint: { x: 612, y: 4408 } });
   const P = (kind, spr, x, y, sc, cr, flip) => addProp(a, kind, spr, x, y, sc, cr, flip);
   const far = (x, y, minD) => a.props.every((p) => Math.abs(p.x - x) > minD || Math.abs(p.y - y) > minD || Math.hypot(p.x - x, p.y - y) > minD);
 
@@ -132,6 +157,10 @@ function buildWaste() {
   P('anvil', SPR.anvil, 752, 4300, 1.1, 16);
   a.npcs = [{ id: 'aldrik', x: 548, y: 4138 }, { id: 'mira', x: 742, y: 4132 }, { id: 'kovacs', x: 700, y: 4296 }];
   for (const n of a.npcs) addCollider(a, { x: n.x, y: n.y - 3, r: 13 });
+  // waypoint stone: the road to the later chapters
+  P('waypoint', SPR.waypoint, a.waypoint.x, a.waypoint.y, 1, 0);
+  for (const s of [-1, 1]) addCollider(a, { x: a.waypoint.x + s * 61, y: a.waypoint.y, r: 12 });
+  a.lights.push({ x: a.waypoint.x, y: a.waypoint.y, r: 230, kind: 'portal', h: 20 });
 
   // --- burnt village ---
   const V = ZONES[1];
@@ -266,8 +295,8 @@ function buildWaste() {
 export function initWorld() {
   buildSprites();
   areas.waste = buildWaste();
-  areas.catacomb = buildDungeon('catacomb');
-  areas.rift = buildDungeon('rift');
+  for (const spec of OUTDOOR_SPECS) areas[spec.id] = buildOutdoor(spec);
+  for (const id of DUNGEON_IDS) areas[id] = buildDungeon(id);
   for (const id in areas) {
     const a = areas[id];
     a.fogCols = Math.ceil(a.w / a.fogCell);
@@ -287,12 +316,23 @@ export function setArea(id) {
   G.boss = null;
 }
 
-export const inCamp = (x, y, extra = 0) => world.id === 'waste' && Math.hypot(x - CAMP.x, y - CAMP.y) < CAMP.r + extra;
+export const inCamp = (x, y, extra = 0) => !!world.camp && Math.hypot(x - world.camp.x, y - world.camp.y) < world.camp.r + extra;
 
 export function zoneAt(x, y) {
-  if (world.id !== 'waste') return null;
-  for (const z of ZONES) if (Math.hypot(x - z.x, y - z.y) < z.r) return z;
+  if (!world.zones) return null;
+  for (const z of world.zones) if (Math.hypot(x - z.x, y - z.y) < z.r) return z;
   return null;
+}
+
+/** The outdoor map a cave belongs to (or the area itself). */
+export const surfaceOf = (a = world) => (a.kind === 'cave' ? areas[a.exitTo] : a);
+
+/** True while the point lies in cursed water (slows the hero). */
+export function inPool(x, y) {
+  const ps = world.pools;
+  if (!ps) return false;
+  for (let i = 0; i < ps.length; i++) { const o = ps[i], dx = x - o.x, dy = y - o.y; if (dx * dx + dy * dy < o.r * o.r * 0.72) return true; }
+  return false;
 }
 
 // ---------- collision ----------
@@ -399,8 +439,8 @@ export function drawGround(ctx, x0, y0, x1, y1) {
     if (x1 > a.w - E) edge(a.w - E, gy0, E, gy1 - gy0, a.w, 0, a.w - E, 0);
     if (y0 < E) edge(gx0, 0, gx1 - gx0, E, 0, 0, 0, E);
     if (y1 > a.h - E) edge(gx0, a.h - E, gx1 - gx0, E, 0, a.h, 0, a.h - E);
-    drawRitualGround(ctx, x0, y0, x1, y1);
-    drawCrater(ctx, a, x0, y0, x1, y1);
+    if (a.id === 'waste') { drawRitualGround(ctx, x0, y0, x1, y1); drawCrater(ctx, a, x0, y0, x1, y1); }
+    else { drawPools(ctx, a, x0, y0, x1, y1); if (a.arena) drawArena(ctx, a, x0, y0, x1, y1); }
   }
 
   for (const d of a.decals) {
@@ -418,6 +458,16 @@ export function drawGround(ctx, x0, y0, x1, y1) {
     if (r.x < x0 - 120 || r.x > x1 + 120 || r.y < y0 - 120 || r.y > y1 + 120) continue;
     const closed = !!G.riftsClosed[r.id];
     const pulse = closed ? 0 : 0.6 + Math.sin(G.time * 3 + r.x) * 0.3;
+    if (r.kind) {
+      // anchor / seal: a rune ring around the pylon, dark once broken
+      const col = r.kind === 'seal' ? '255,74,90' : '208,92,255';
+      ctx.strokeStyle = closed ? 'rgba(50,44,56,0.7)' : `rgba(${col},${pulse})`;
+      ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.ellipse(r.x, r.y, 78, 60, 0, 0, TAU); ctx.stroke();
+      ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.ellipse(r.x, r.y, 62, 47, 0, 0, TAU); ctx.stroke();
+      continue;
+    }
     ctx.save();
     ctx.translate(r.x, r.y);
     ctx.fillStyle = closed ? 'rgba(12,8,12,0.8)' : '#07020a';
@@ -442,11 +492,52 @@ export function drawGround(ctx, x0, y0, x1, y1) {
       drawGlow(ctx, 'shadow', 14 * s, 0, 52 * s, 0.9);
     } else if (p.kind === 'house' || p.kind === 'cave' || p.kind === 'tent') {
       drawGlow(ctx, 'shadow', 12 * s, 0, 130 * s, 0.9);
+    } else if (p.kind === 'waypoint') {
+      // flat dais: no shadow
     } else if (p.kind !== 'fire') {
       drawGlow(ctx, 'shadow', 10 * s, 0, 58 * s, 0.9);
     }
     ctx.restore();
   }
+}
+
+/** Cursed water: dark pools with slow ripples. */
+function drawPools(ctx, a, x0, y0, x1, y1) {
+  const t = G.time;
+  for (const o of a.pools) {
+    if (o.x + o.r < x0 || o.x - o.r > x1 || o.y + o.r < y0 || o.y - o.r > y1) continue;
+    const gr = ctx.createRadialGradient(o.x, o.y, o.r * 0.2, o.x, o.y, o.r);
+    gr.addColorStop(0, 'rgba(8,26,30,0.92)'); gr.addColorStop(0.8, 'rgba(14,40,40,0.8)'); gr.addColorStop(1, 'rgba(20,46,40,0)');
+    ctx.fillStyle = gr;
+    ctx.beginPath(); ctx.ellipse(o.x, o.y, o.r, o.r * 0.86, 0, 0, TAU); ctx.fill();
+    ctx.strokeStyle = `rgba(120,200,180,${0.1 + Math.sin(t * 1.3 + o.ph) * 0.05})`; ctx.lineWidth = 1.5;
+    const k = (t * 0.25 + o.ph) % 1;
+    ctx.beginPath(); ctx.ellipse(o.x, o.y, o.r * (0.2 + k * 0.6), o.r * 0.86 * (0.2 + k * 0.6), 0, 0, TAU); ctx.stroke();
+  }
+}
+
+/** Boss arena of the later chapters: scorched rune circle. */
+function drawArena(ctx, a, x0, y0, x1, y1) {
+  const R = a.arena;
+  if (R.x + R.r + 40 < x0 || R.x - R.r - 40 > x1 || R.y + R.r + 40 < y0 || R.y - R.r - 40 > y1) return;
+  const col = R.color || '176,76,255';
+  const gr = ctx.createRadialGradient(R.x, R.y, 20, R.x, R.y, R.r + 30);
+  gr.addColorStop(0, 'rgba(10,6,14,0.88)'); gr.addColorStop(0.75, 'rgba(14,10,18,0.6)'); gr.addColorStop(1, 'rgba(14,10,18,0)');
+  ctx.fillStyle = gr;
+  ctx.beginPath(); ctx.arc(R.x, R.y, R.r + 30, 0, TAU); ctx.fill();
+  const pulse = 0.5 + Math.sin(G.time * 2) * 0.2 + (G.boss ? 0.25 : 0);
+  ctx.strokeStyle = `rgba(${col},${pulse})`;
+  ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.arc(R.x, R.y, R.r - 50, 0, TAU); ctx.stroke();
+  ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.arc(R.x, R.y, R.r - 66, 0, TAU); ctx.stroke();
+  ctx.beginPath();
+  for (let i = 0; i < 6; i++) {
+    const a0 = (i / 6) * TAU + G.time * 0.04, a1 = a0 + (TAU * 2) / 6;
+    ctx.moveTo(R.x + Math.cos(a0) * (R.r - 50), R.y + Math.sin(a0) * (R.r - 50));
+    ctx.lineTo(R.x + Math.cos(a1) * (R.r - 50), R.y + Math.sin(a1) * (R.r - 50));
+  }
+  ctx.stroke();
 }
 
 function drawCrater(ctx, a, x0, y0, x1, y1, force = false) {
@@ -502,7 +593,7 @@ function drawRitualGround(ctx, x0, y0, x1, y1) {
   ctx.restore();
 }
 
-const lightOn = (l) => !(l.rift && G.riftsClosed[l.rift]) && !(l.seal && G.flags.seal);
+const lightOn = (l) => !(l.rift && G.riftsClosed[l.rift]) && !(l.seal && G.flags.seal) && !(l.relic && G.flags[l.relic]);
 
 /** Additive glows drawn after the darkness pass: fires, rifts, portals. */
 export function drawAreaGlow(ctx, x0, y0, x1, y1) {
@@ -513,6 +604,14 @@ export function drawAreaGlow(ctx, x0, y0, x1, y1) {
     if (l.kind === 'rift') { drawGlow(ctx, 'dark', l.x, l.y - l.h * 0.5, 150 * fl, 0.5); drawGlow(ctx, 'ember', l.x, l.y, 90, 0.2); }
     else if (l.kind === 'portal') drawGlow(ctx, 'frost', l.x, l.y - l.h, 70 * fl, 0.55);
     else drawGlow(ctx, 'fire', l.x, l.y - l.h, (l.big ? 130 : 60) * fl, 0.35);
+  }
+  for (const q of a.relics || []) {
+    if (G.flags[q.flag] || q.x < x0 - 80 || q.x > x1 + 80 || q.y < y0 - 80 || q.y > y1 + 120) continue;
+    const by = q.y - 46 + Math.sin(t * 2.4 + q.x) * 5;
+    drawGlow(ctx, q.glow || 'dark', q.x, by, 34, 0.8); drawGlow(ctx, 'white', q.x, by, 9, 0.9);
+  }
+  if (a.arena && a.id !== 'waste' && a.arena.x > x0 - 500 && a.arena.x < x1 + 500 && a.arena.y > y0 - 500 && a.arena.y < y1 + 500) {
+    drawGlow(ctx, 'dark', a.arena.x, a.arena.y, a.arena.r + 60, 0.14 + Math.sin(t * 2) * 0.05 + (G.boss ? 0.12 : 0));
   }
   if (a.id === 'waste' && RITUAL.x > x0 - 400 && RITUAL.x < x1 + 400 && RITUAL.y > y0 - 400 && RITUAL.y < y1 + 400) {
     const al = 0.16 + Math.sin(t * 2) * 0.05 + (G.boss ? 0.14 : 0);

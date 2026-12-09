@@ -1,5 +1,6 @@
 // Item (relic) generation: 4 slots, 4 rarities, random affixes.
 // Optional item fields (v3): up (upgrade level 0..5), rune ({ k, lv }), leg (legendary id).
+import { G } from '../engine/state.js';
 import { rand, randInt, pick } from '../engine/utils.js';
 import { LEGENDARIES, LEGENDARY_IDS } from '../legendaries/legendaries.js';
 
@@ -14,6 +15,8 @@ export const RARITY = {
 export const RARITY_ORDER = ['common', 'magic', 'rare', 'legendary'];
 export const BAG_MAX = 20;
 export const MAX_UPGRADE = 5;
+/** Upgrade cap: +5, +8 once Alamahn has the Bastion plans, +10 after the forge of the capital. */
+export const maxUpgrade = () => (G.flags.forge10 ? 10 : G.flags.forge8 ? 8 : MAX_UPGRADE);
 
 // key -> { label formatter, value range by item level, name prefix }
 const AFFIXES = {

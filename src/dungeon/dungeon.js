@@ -1,14 +1,28 @@
 // Enterable caves (side dungeons). Each cave is a tile grid of rooms joined
 // by corridors, with wall torches, chests, enemy packs and a guardian.
 import { mulberry32, TAU } from '../engine/utils.js';
-import { newArea, addProp, addCollider, SPR, CAVES } from '../world/world.js';
+import { newArea, addProp, addCollider, SPR } from '../world/world.js';
+import { DUNGEON_LAYOUTS } from '../chapters/maps.js';
 
 const CELL = 80;
+
+// cave mouth positions on the waste (mirrors CAVES in world.js; kept here to avoid an import cycle at load)
+const CAVES_XY = { catacomb: [2450, 2950], rift: [4050, 1950] };
+
+// floor / wall tiles, wall face colours, torch-lit or rift-lit, minimap colour
+const THEMES = {
+  crypt: { floor: 'cryptFloor', wall: 'cryptWall', face: ['#57514a', '#3a3530'], torch: true, map: '#5c544a' },
+  rift: { floor: 'riftFloor', wall: 'riftWall', face: ['#4a3d55', '#2c2234'], torch: false, map: '#4c3d5c' },
+  sanctum: { floor: 'sanctumFloor', wall: 'sanctumWall', face: ['#4c5563', '#2b313b'], torch: true, map: '#4f5a6c' },
+  flood: { floor: 'floodFloor', wall: 'floodWall', face: ['#3a524c', '#1f302c'], torch: false, map: '#3a5a52' },
+  archive: { floor: 'archiveFloor', wall: 'archiveWall', face: ['#6a5a44', '#3c3122'], torch: true, map: '#6a5a44' },
+  forge: { floor: 'forgeFloor', wall: 'forgeWall', face: ['#5a3034', '#2e1518'], torch: false, map: '#5c3438' },
+};
 
 // rooms: [col, row, width, height] in cells
 const LAYOUTS = {
   catacomb: {
-    name: 'Ősi Katakomba', cols: 34, rows: 26, theme: 'crypt',
+    name: 'Ősi Katakomba', cols: 34, rows: 26, theme: 'crypt', seed: 4041, chapter: 1, exit: { to: 'waste', x: CAVES_XY.catacomb[0], y: CAVES_XY.catacomb[1] + 96 }, enter: 'A rend halottai nyugtalanok',
     rooms: { ent: [2, 20, 6, 4], a: [11, 19, 6, 5], b: [10, 10, 7, 5], c: [2, 11, 5, 4], d: [21, 11, 6, 5], e: [21, 20, 5, 4], boss: [23, 2, 8, 6], end: [15, 2, 5, 4] },
     links: [['ent', 'a'], ['a', 'b'], ['b', 'c'], ['b', 'd'], ['d', 'e'], ['d', 'boss'], ['boss', 'end']],
     packs: {
@@ -24,7 +38,7 @@ const LAYOUTS = {
     pedestal: true,
   },
   rift: {
-    name: 'A Hasadék Barlangja', cols: 38, rows: 28, theme: 'rift',
+    name: 'A Hasadék Barlangja', cols: 38, rows: 28, theme: 'rift', seed: 9092, chapter: 1, exit: { to: 'waste', x: CAVES_XY.rift[0], y: CAVES_XY.rift[1] + 96 }, enter: 'A levegő is idegen itt…',
     rooms: { ent: [2, 22, 5, 4], a: [10, 20, 7, 6], b: [9, 10, 6, 6], c: [2, 11, 4, 4], d: [19, 12, 7, 6], e: [20, 22, 6, 4], f: [29, 16, 6, 6], boss: [27, 3, 9, 8], end: [19, 3, 4, 4] },
     links: [['ent', 'a'], ['a', 'b'], ['b', 'c'], ['b', 'd'], ['a', 'e'], ['d', 'f'], ['e', 'f'], ['f', 'boss'], ['boss', 'end']],
     packs: {
@@ -41,16 +55,19 @@ const LAYOUTS = {
   },
 };
 
+Object.assign(LAYOUTS, DUNGEON_LAYOUTS);
+export const DUNGEON_IDS = Object.keys(LAYOUTS);
+
 export function buildDungeon(id) {
   const L = LAYOUTS[id];
-  const rng = mulberry32(id === 'catacomb' ? 4041 : 9092);
-  const crypt = L.theme === 'crypt';
+  const rng = mulberry32(L.seed);
+  const T = THEMES[L.theme];
+  const crypt = T.torch;
   const a = newArea({
     id, name: L.name, kind: 'cave', w: L.cols * CELL, h: L.rows * CELL,
     dark: 0.975, lightR: 400, fogCell: CELL,
-    pattern: crypt ? SPR.cryptFloor : SPR.riftFloor, wallTile: crypt ? SPR.cryptWall : SPR.riftWall,
-    faceColor: crypt ? ['#57514a', '#3a3530'] : ['#4a3d55', '#2c2234'],
-    torches: [],
+    pattern: SPR[T.floor], wallTile: SPR[T.wall], faceColor: T.face, mapColor: T.map,
+    torches: [], chapter: L.chapter, exitTo: L.exit.to, enterText: L.enter || '', relics: [], ambient: 'cave',
   });
   const data = new Uint8Array(L.cols * L.rows).fill(1);
   const carve = (x, y, w, h) => {
@@ -90,12 +107,12 @@ export function buildDungeon(id) {
     }
     for (let i = 0; i < 3; i++) { const [x, y] = px(r, 0.1 + rng() * 0.8, 0.15 + rng() * 0.75); a.decals.push({ img: SPR.decals[Math.floor(rng() * 3)], x, y, rot: rng() * TAU, s: 0.9 + rng() * 0.4 }); }
   }
-  if (crypt) {
+  if (L.theme === 'crypt') {
     for (const k of ['b', 'd']) { const [x, y] = px(L.rooms[k], 0.5, 0.24); addProp(a, 'tomb', SPR.sarcophagus, x, y, 1.1, 30); }
   }
 
   // entrance and exit portals (both lead back in front of the cave mouth)
-  const back = { to: 'waste', tx: CAVES[id].x, ty: CAVES[id].y + 96, label: 'Kilépés a felszínre', r: 78, kind: 'arch' };
+  const back = { to: L.exit.to, tx: L.exit.x, ty: L.exit.y, label: 'Kilépés a felszínre', r: 78, kind: 'arch' };
   const [ex, ey] = px(L.rooms.ent, 0.2, 0.5);
   addProp(a, 'arch', SPR.arch, ex, ey, 1, 0);
   for (const s of [-1, 1]) addCollider(a, { x: ex + s * 40, y: ey - 6, r: 14 });
@@ -115,6 +132,14 @@ export function buildDungeon(id) {
     a.pedestal = { x: qx, y: qy };
     a.lights.push({ x: qx, y: qy, r: 170, kind: 'portal', h: 66, seal: true });
   }
+
+  if (L.relic) {
+    const [qx, qy] = px(L.rooms.end, 0.5, 0.8);
+    addProp(a, 'pedestal', SPR.pedestal, qx, qy, 1, 18);
+    a.relics.push({ ...L.relic, x: qx, y: qy - 6 });
+    a.lights.push({ x: qx, y: qy, r: 170, kind: 'portal', h: 66, relic: L.relic.flag });
+  }
+  for (const n of L.npcs || []) { const [nx, ny] = px(L.rooms[n.room], n.fx, n.fy); a.npcs.push({ id: n.id, x: nx, y: ny, when: n.when }); }
 
   a.chests = L.chests.map((c) => {
     const [x, y] = c.corner ? px(L.rooms[c.room], 0.86, 0.18) : px(L.rooms[c.room], 0.5, 0.3);

@@ -25,7 +25,7 @@ export function rollDrops(e) {
   // quest drop: creature essence from stronger monsters (Míra's side quest)
   if (L >= 4 && qState('p1') === 'active' && Math.random() < (e.elite || e.boss ? 1 : 0.3)) spawnDrop('essence', e.x, e.y);
   if (e.boss) {
-    dropItem(e.x, e.y, generateItem(L + 1, Math.random() < (e.type === 'malakor' ? 0.6 : 0.2) ? 'legendary' : 'rare')); // guaranteed Rare or better
+    dropItem(e.x, e.y, generateItem(L + 1, Math.random() < (e.legend ? 1 : e.type === 'malakor' ? 0.6 : 0.2) ? 'legendary' : 'rare')); // guaranteed Rare or better
     if (Math.random() < 0.5) spawnDrop('rune', e.x, e.y, randomRune(L));
     if (e.type === 'malakor') { spawnDrop('item', e.x, e.y, generateItem(L + 2, 'rare')); for (let i = 0; i < 8; i++) spawnDrop('gold', e.x, e.y, randInt(25, 45)); }
     spawnDrop('manapotion', e.x, e.y);

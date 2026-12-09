@@ -43,6 +43,11 @@ export function openChest(c) {
     addText(c.x, c.y - 50, 'Kovácskalapács', '#ffd84a', 15, true);
     toast('Megtaláltad Alamahn elveszett kovácskalapácsát!', 3);
   }
+  if (c.special === 'plans') {
+    G.flags.plans = true;
+    addText(c.x, c.y - 50, 'A Bástya tervei', '#ffd84a', 15, true);
+    toast('Megtaláltad a rend fegyverkovácsainak terveit!', 3);
+  }
   burst('gold', c.x, c.y - 16, c.type === 'rune' ? 30 : 16, 200, 0.8, 6, 0, 2, 200);
   burst('dust', c.x, c.y - 8, 8, 60, 0.6, 10, 12, 2);
   sfx('chest');

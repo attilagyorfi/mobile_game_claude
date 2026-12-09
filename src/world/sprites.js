@@ -211,7 +211,7 @@ export function makeDecal(rng, type) {
 
 // ---------- v2 builders: camp, village, caves ----------
 
-const spr = (W, H, bx, by, fn) => {
+export const spr = (W, H, bx, by, fn) => {
   const c = makeCanvas(W, H);
   const g = c.getContext('2d');
   g.lineJoin = 'round';

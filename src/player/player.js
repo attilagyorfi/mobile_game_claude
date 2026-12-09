@@ -3,10 +3,10 @@ import { G, addText, shake, banner, toast } from '../engine/state.js';
 import { angleDiff, rand } from '../engine/utils.js';
 import { input, getMove, attackHeld } from '../engine/input.js';
 import { emit, burst } from '../engine/particles.js';
-import { resolveColliders, areas, inCamp } from '../world/world.js';
+import { resolveColliders, areas, inCamp, world, inPool } from '../world/world.js';
 import { doInteract } from '../engine/interact.js';
 import { usePetActive } from '../pet/pet.js';
-import { recalc, xpForLevel } from './stats.js';
+import { recalc, xpForLevel, STAT_KEYS } from './stats.js';
 import { tryCast, updateFlame } from '../spells/spells.js';
 import { sfx } from '../audio/audio.js';
 import { saveGame } from '../save/save.js';
@@ -21,12 +21,12 @@ export function createPlayer(saved) {
     level: 1, xp: 0,
     base: { str: 5, int: 5, vit: 5, dex: 5 },
     statPoints: 0, skillPoints: 0,
-    skills: { flame: 1, lightning: 0, frost: 0, hellfire: 0 },
+    skills: { flame: 1, lightning: 0, frost: 0, hellfire: 0, vortex: 0, ascend: 0 },
     equip: { ring: null, amulet: null, cloak: null, wand: null },
     bag: [], gold: 0, potions: 3, manaPotions: 1,
     mats: { dust: 0, ore: 0 }, runes: {}, // crafting materials and unsocketed rune stones (v3)
-    cd: { lightning: 0, frost: 0, hellfire: 0, dash: 0, potion: 0, manapotion: 0 },
-    cdMax: { lightning: 1, frost: 1, hellfire: 1, dash: 1, potion: 1, manapotion: 1 },
+    cd: { lightning: 0, frost: 0, hellfire: 0, vortex: 0, ascend: 0, dash: 0, potion: 0, manapotion: 0 },
+    cdMax: { lightning: 1, frost: 1, hellfire: 1, vortex: 1, ascend: 1, dash: 1, potion: 1, manapotion: 1 },
     hp: 1, mana: 1,
     aim: -0.4, walk: 0, moving: false,
     dashT: 0, dashDx: 0, dashDy: 0,
@@ -171,6 +171,7 @@ export function updatePlayer(dt) {
     emit('shadow', p.x + rand(-6, 6), p.y - 24 + rand(-14, 14), 0, 0, 0.35, 16, -20, 0, 0, 0.8);
     emit('dark', p.x, p.y - 24, 0, 0, 0.25, 10, 0, 0, 0, 0.5);
   } else {
+    if (world.pools && inPool(p.x, p.y)) { speed *= 0.8; p.wade = 0.25; } // cursed water: 20% slower, a dash skims over it
     p.x += m.x * speed * dt;
     p.y += m.y * speed * dt;
   }
@@ -235,9 +236,25 @@ export function gainXp(amount) {
   }
 }
 
+/** Vaelen's service: refund every spent stat and skill point for gold. */
+export const respecCost = () => 150 * G.player.level;
+export function respec() {
+  const p = G.player, cost = respecCost();
+  if (p.gold < cost) return false;
+  p.gold -= cost;
+  for (const k of STAT_KEYS) { p.statPoints += p.base[k] - 5; p.base[k] = 5; }
+  for (const k in p.skills) { const keep = k === 'flame' ? 1 : 0; p.skillPoints += p.skills[k] - keep; p.skills[k] = keep; }
+  p.cast = null;
+  recalc(p);
+  p.hp = Math.min(p.hp, p.d.maxHp); p.mana = Math.min(p.mana, p.d.maxMana);
+  sfx('level');
+  saveGame();
+  return true;
+}
+
 export function respawnPlayer() {
   const p = G.player;
-  p.x = areas.waste.start.x; p.y = areas.waste.start.y;
+  p.x = world.start.x; p.y = world.start.y;
   p.dead = false;
   p.hp = p.d.maxHp; p.mana = p.d.maxMana;
   p.cast = null; p.flameOn = false; p.dashT = 0; p.iframes = 1.5; p.hurt = 0;

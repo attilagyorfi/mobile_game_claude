@@ -36,6 +36,7 @@ export const KINDS = {
   dust: { img: glowSprite(150, 130, 100, 0.4), add: false },
   bone: { img: glowSprite(220, 210, 185, 0.7), add: false },
   shadow: { img: glowSprite(20, 12, 30, 0.6), add: false },
+  poison: { img: glowSprite(120, 220, 70), add: true },
 };
 
 export function emit(kind, x, y, vx, vy, life, size, grow = 0, drag = 0, grav = 0, alpha = 1) {

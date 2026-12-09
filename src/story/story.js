@@ -1,6 +1,7 @@
 // Story texts (Hungarian): prologue and the end of Chapter I.
 export const STORY = {
   intro: {
+    eyebrow: 'Prológus', flag: 'introSeen',
     title: 'Az égi jel',
     button: 'Indulás a táborba',
     pages: [
@@ -11,12 +12,33 @@ export const STORY = {
     ],
   },
   outro: {
+    eyebrow: 'Az I. fejezet vége', flag: 'outroSeen', after: ['I. fejezet vége', 'Az Útpont felizzott a Menedéktáborban – a II. fejezet az Árnyéklápon vár'],
     title: 'Az I. fejezet vége',
     button: 'Tovább a pusztán',
     pages: [
       'Malakor teste hamuvá omlik, de a hangja még ott visszhangzik a kőkör fölött: „Bolond halandó… én csak a hírnök voltam. Az Uram túl van a ti egeteken – és már figyel téged.”',
       'A repedések elcsendesednek, de nem tűnnek el. Valahol a dimenziókon túl egy akarat feléd fordul. És valahol ezen a világon egy másik varázsló ugyanazt a pecsétet kereste, amit te.',
-      'Vége az I. fejezetnek. A Kies Puszta szabadon bejárható: térj vissza Aldrikhoz, fejleszd a hősödet és a társadat – az út a dimenziókon át még csak most kezdődik.',
+      'Vége az I. fejezetnek. A tábor szélén felizzott az ősi Útpont: térj vissza Aldrikhoz, és amikor készen állsz, lépj a kőre – az út az Árnyéklápon folytatódik.',
+    ],
+  },
+  intro2: {
+    eyebrow: 'II. fejezet', flag: 'story_intro2',
+    title: 'Az Árnyékláp',
+    button: 'Belépés a táborba',
+    pages: [
+      'Az Útpont fénye kihuny mögötted, és nehéz, hideg köd telepszik a válladra. Fekete víz, holt fák, a távolban egy ledőlt bástya körvonala: ez az Árnyékláp.',
+      'Itt állt egykor az Ezüstláng Rendjének utolsó erődje. A falakat nem ostrom döntötte le – belülről repedtek szét, amikor a másik világ árnyéka átszivárgott rajtuk.',
+      'Vigyázz, hová lépsz: az elátkozott víz lehúzza a lábad, és ami benne él, éhes. Valahol a ködben azonban egy másik négykezű varázsló jár. Ideje megtudni, ki ő.',
+    ],
+  },
+  outro2: {
+    eyebrow: 'A II. fejezet vége', flag: 'story_outro2', after: ['II. fejezet vége', 'Az Útpont megnyílt a Bukott Főváros felé'],
+    title: 'A Hadúr utolsó szava',
+    button: 'Tovább',
+    pages: [
+      'Vorgath térdre rogy, páncélja repedéseiből kialszik a vörös izzás. „Azt hiszed… győztél? A Főváros már az Övé. A trónon… az Űr ül.”',
+      'A láp fölött először szakad fel a köd. Vaelen a horgonyok romjai közül néz észak felé, ahol a királyság szíve, a Bukott Főváros fekete tornyai állnak.',
+      'Vége a II. fejezetnek. Az Útpont már a Fővárosba is elvisz – de előbb erősödj meg: ami ott vár, az nem hírnök és nem hadúr.',
     ],
   },
 };

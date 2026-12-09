@@ -45,9 +45,14 @@ export const petXpFor = (l) => Math.floor(50 * Math.pow(l, 1.5));
 export const petData = (id = G.pet.active) => (id ? G.pet.owned[id] : null);
 export const statCost = (d) => 80 + 40 * (d.up.atk + d.up.hp + d.up.spd);
 
+/** Awakened companions (side quest of chapter 2) are stronger and look different. */
+export const petEvolved = () => !!G.flags.petEvo;
+export const petName = (id) => (petEvolved() ? 'Ébredt ' : '') + PETS[id].name;
+export const petCd = (id) => PETS[id].act.cd * (petEvolved() ? 0.75 : 1);
+
 export function petStats(id) {
   const P = PETS[id], d = G.pet.owned[id];
-  const lv = 1 + 0.12 * (d.lvl - 1);
+  const lv = (1 + 0.12 * (d.lvl - 1)) * (petEvolved() ? 1.35 : 1);
   return {
     maxHp: Math.round(P.hp * lv * (1 + 0.12 * d.up.hp)),
     atk: P.atk * lv * (1 + 0.1 * d.up.atk),
@@ -71,7 +76,7 @@ export function spawnPet() {
   const id = G.pet.active, p = G.player;
   if (!id || !G.pet.owned[id]) { G.petEnt = null; return; }
   const st = petStats(id);
-  G.petEnt = { id, x: p.x - 30, y: p.y + 12, r: 12, hp: st.maxHp, maxHp: st.maxHp, atkT: 0, cd: 0, cdMax: PETS[id].act.cd, target: null, deadT: 0, ph: 0, face: 1, moving: false, flash: 0, shots: [], dashdoff: 0 };
+  G.petEnt = { id, x: p.x - 30, y: p.y + 12, r: 12, hp: st.maxHp, maxHp: st.maxHp, atkT: 0, cd: 0, cdMax: petCd(id), target: null, deadT: 0, ph: 0, face: 1, moving: false, flash: 0, shots: [], dashdoff: 0 };
   recalc(p);
 }
 
@@ -117,7 +122,7 @@ export function petGainXp(n) {
   if (up) {
     const e = G.petEnt;
     if (e) { e.maxHp = petStats(e.id).maxHp; if (e.hp > 0) e.hp = e.maxHp; burst('gold', e.x, e.y - 14, 16, 140, 0.7, 6, 0, 2, -60); }
-    toast(`${PETS[G.pet.active].name} szintet lépett: ${d.lvl}. szint`, 2.6);
+    toast(`${petName(G.pet.active)} szintet lépett: ${d.lvl}. szint`, 2.6);
   }
 }
 
@@ -152,7 +157,7 @@ export function damagePet(amount) {
   if (e.hp <= 0) {
     e.hp = 0; e.deadT = REVIVE_TIME; e.target = null; e.shots.length = 0;
     burst('smoke', e.x, e.y - 14, 14, 90, 0.8, 12, 14, 2);
-    toast(`${PETS[e.id].name} visszahúzódott – ${REVIVE_TIME} mp múlva újraéled`, 3);
+    toast(`${petName(e.id)} visszahúzódott – ${REVIVE_TIME} mp múlva újraéled`, 3);
   }
 }
 
@@ -203,7 +208,7 @@ export function usePetActive(manual = false) {
     for (let i = 0; i < 26; i++) { const a = (i / 26) * TAU; emit('dust', e.x + Math.cos(a) * 30, e.y + Math.sin(a) * 30, Math.cos(a) * R * 1.6, Math.sin(a) * R * 1.6, 0.6, 14, 18, 2.5); }
     shake(8); sfx('slam');
   }
-  e.cd = e.cdMax = PETS[e.id].act.cd;
+  e.cd = e.cdMax = petCd(e.id);
   return true;
 }
 
@@ -388,6 +393,16 @@ export function drawPet(ctx, time) {
   ctx.translate(e.x, e.y);
   ctx.save(); ctx.scale(1, 0.4); drawGlow(ctx, 'shadow', 0, 0, e.id === 'golem' ? 26 : 17, 0.9); ctx.restore();
   ctx.save();
+  if (petEvolved()) {
+    // awakened form: larger body wrapped in a pulsing rune halo
+    ctx.globalCompositeOperation = 'lighter';
+    drawGlow(ctx, e.id === 'wolf' ? 'fire' : e.id === 'owl' ? 'frost' : 'spark', 0, e.id === 'owl' ? -52 : -20, 30 + Math.sin(time * 4) * 4, 0.35);
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.strokeStyle = PETS[e.id].color; ctx.globalAlpha = 0.55; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.ellipse(0, 0, 24, 9, 0, time * 2, time * 2 + 4.6); ctx.stroke();
+    ctx.globalAlpha = 1;
+    ctx.scale(1.2, 1.2);
+  }
   if (e.id === 'wolf') drawWolf(ctx, e, time); else if (e.id === 'owl') drawOwl(ctx, e, time); else drawGolem(ctx, e, time);
   ctx.restore();
   const top = e.id === 'golem' ? -72 : e.id === 'owl' ? -76 : -42;
