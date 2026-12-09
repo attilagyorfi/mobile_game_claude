@@ -2,7 +2,8 @@
 // few hundred of them cost only cheap drawImage calls per frame.
 import { makeCanvas } from './utils.js';
 
-const MAX = 720;
+const MAX = 1100; // hard pool size; the active limit depends on the graphics quality
+let limit = 720;
 const pool = [];
 let count = 0;
 let cursor = 0;
@@ -41,11 +42,11 @@ export const KINDS = {
 
 export function emit(kind, x, y, vx, vy, life, size, grow = 0, drag = 0, grav = 0, alpha = 1) {
   let p;
-  if (count < MAX) {
+  if (count < limit) {
     p = pool[count] || (pool[count] = {});
     count++;
   } else {
-    p = pool[cursor++ % MAX];
+    p = pool[cursor++ % limit];
   }
   p.k = KINDS[kind];
   p.x = x; p.y = y; p.vx = vx; p.vy = vy;
@@ -95,6 +96,14 @@ export function drawParticles(ctx, additive) {
   }
   ctx.globalAlpha = 1;
 }
+
+/** Quality switch: shrink or grow the live particle budget (the pool itself is reused). */
+export function setParticleLimit(n) {
+  limit = Math.max(60, Math.min(MAX, n));
+  if (count > limit) count = limit;
+  cursor = 0;
+}
+export const particleCount = () => count;
 
 export function clearParticles() {
   count = 0;

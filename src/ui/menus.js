@@ -20,6 +20,7 @@ import { bagFull, findItem, equipFromBag, unequip, discard, compareItems } from 
 import { RUNES, runeName, salvageYield, salvage, upgradeCost, canUpgrade, upgradeItem, canSocket, socketCost, ownedRunes, socketRune, sellAllCommon } from '../crafting/crafting.js';
 import { saveGame, hasSave } from '../save/save.js';
 import { initAudio, sfx, setMuted, setAmbientOn } from '../audio/audio.js';
+import { QUALITY_IDS, QUALITY_NAMES, setQuality, savePrefs, haptic } from '../engine/quality.js';
 
 let overlay, panel, topbar;
 let current = null;
@@ -59,20 +60,36 @@ export function initMenus(handlers) {
 
 export const currentMenu = () => current;
 
+let closeTimer = 0;
+/** Fade/scale the overlay in; closing plays the reverse before the element is hidden. */
+function showOverlay() {
+  clearTimeout(closeTimer);
+  const fresh = overlay.classList.contains('hidden') || overlay.classList.contains('closing');
+  overlay.classList.remove('hidden', 'closing');
+  if (fresh) { overlay.classList.remove('opening'); void overlay.offsetWidth; overlay.classList.add('opening'); }
+}
+function hideOverlay() {
+  clearTimeout(closeTimer);
+  overlay.classList.remove('opening');
+  overlay.classList.add('closing');
+  closeTimer = setTimeout(() => { overlay.classList.add('hidden'); overlay.classList.remove('closing'); panel.innerHTML = ''; }, 170);
+}
+
 export function openMenu(id, arg) {
   const gameMenu = id !== 'title' && id !== 'death';
   if (gameMenu && G.mode !== 'play' && G.mode !== 'menu') return;
   if (id === 'pet' && !G.pet.active) return;
   if (!current) { openedAt = performance.now(); fromCanvas = id === 'dialog' || id === 'waypoint' || id === 'riftgate'; }
   current = id;
-  sel = null; confirmNew = false; confirmDrop = null; note = '';
+  sel = null; confirmNew = false; confirmDrop = null; note = ''; showSettings = false;
   if (id === 'shop') shopTab = 'trade';
   dlg = id === 'dialog' ? { npc: arg, node: dialogFor(arg) } : null;
   story = id === 'story' ? { id: arg, page: 0 } : null;
   G.mode = id === 'title' ? 'title' : id === 'death' ? 'dead' : 'menu';
   resetInput();
   topbar.classList.toggle('hidden', !gameMenu);
-  overlay.classList.remove('hidden');
+  overlay.classList.toggle('on-title', id === 'title');
+  showOverlay();
   render();
 }
 
@@ -80,7 +97,7 @@ export function closeMenu() {
   if (!current) return;
   if (current === 'story' && story) finishStory();
   current = null; dlg = null; story = null;
-  overlay.classList.add('hidden');
+  hideOverlay();
   topbar.classList.remove('hidden');
   G.mode = 'play';
   resetInput();
@@ -238,7 +255,7 @@ function compareHtml(next, cur) {
 
 /** One square of the bag grid. */
 function cellHtml(it, on, act = 'pick') {
-  return `<button class="cell ${on ? 'sel' : ''}" data-act="${act}" data-where="bag" data-key="${it.id}" style="--c:${RARITY[it.rarity].color}" aria-label="${esc(itemName(it))}">
+  return `<button class="cell r-${it.rarity}${it.ancient ? ' r-ancient' : ''} ${on ? 'sel' : ''}" data-act="${act}" data-where="bag" data-key="${it.id}" style="--c:${RARITY[it.rarity].color}" aria-label="${esc(itemName(it))}">
     <span>${SLOT_ABBR[it.slot]}</span>${it.up ? `<i class="up">+${it.up}</i>` : ''}${it.rune ? `<i class="rn" style="background:${RUNES[it.rune.k].color}"></i>` : ''}${it.leg ? '<i class="st">★</i>' : ''}
   </button>`;
 }
@@ -258,7 +275,7 @@ function tplEquip() {
   const slots = SLOTS.map((s) => {
     const it = p.equip[s];
     const on = sel && sel.where === 'equip' && sel.key === s;
-    return `<button class="slot ${on ? 'sel' : ''} ${it ? '' : 'empty'}" data-act="pick" data-where="equip" data-key="${s}" ${it ? '' : 'disabled'}>
+    return `<button class="slot ${it ? `r-${it.rarity}${it.ancient ? ' r-ancient' : ''}` : ''} ${on ? 'sel' : ''} ${it ? '' : 'empty'}" style="--c:${it ? RARITY[it.rarity].color : '#33271b'}" data-act="pick" data-where="equip" data-key="${s}" ${it ? '' : 'disabled'}>
       <small>${SLOT_NAMES[s]}</small>
       <span style="color:${it ? RARITY[it.rarity].color : 'inherit'}">${it ? esc(itemName(it)) : 'üres'}</span>
     </button>`;
@@ -306,15 +323,38 @@ const HELP = `<ul class="help">
   <li><b>Térkép:</b> koppints a jobb felső minitérképre (gépen: M) · <b>Küldetésnapló:</b> J</li>
 </ul>`;
 
+let showSettings = false;
+const onOff = (v) => (v ? 'bekapcsolva' : 'kikapcsolva');
+
+/** Graphics, haptics and sound; shared by the main menu and the pause menu. */
+function tplSettings() {
+  const q = G.settings.graphicsQuality || 'medium';
+  const canBuzz = typeof navigator !== 'undefined' && !!navigator.vibrate;
+  return `<div class="phead"><h2>Beállítások</h2><button class="x" data-act="setback" aria-label="Vissza">✕</button></div>
+  <div class="pbody scroll">
+    <p class="cap">Grafikai minőség</p>
+    <div class="seg">${QUALITY_IDS.map((id) => `<button class="${id === q ? 'on' : ''}" data-act="quality" data-q="${id}">${QUALITY_NAMES[id]}</button>`).join('')}</div>
+    <p class="note left">${{ low: 'Alacsony: kevesebb részecske, egyszerűsített fények, nincsenek égésnyomok és ködrétegek – gyengébb telefonokra.', medium: 'Közepes: teljes dinamikus megvilágítás fél felbontáson, kiegyensúlyozott részecskeszám.', high: 'Magas: a legtöbb részecske és további légköri rétegek – erős készülékekre.' }[q]}</p>
+    <p class="cap">Visszajelzés és hang</p>
+    <div class="menu wide">
+      <button data-act="haptics" ${canBuzz ? '' : 'disabled'}>Rezgés: ${canBuzz ? onOff(G.settings.hapticsEnabled) : 'ezen az eszközön nem érhető el'}</button>
+      <button data-act="ambient">Háttérhang: ${onOff(G.settings.ambient)}</button>
+      <button data-act="sfxtoggle">Hangeffektek: ${onOff(G.settings.sfx)}</button>
+      <button data-act="fullscreen">Teljes képernyő</button>
+      <button class="ghost" data-act="setback">Vissza</button>
+    </div>
+    ${note ? `<p class="note">${note}</p>` : ''}
+  </div>`;
+}
+
 function tplPause() {
+  if (showSettings) return tplSettings();
   return `<div class="phead"><h2 data-act="dbgtap">Szünet</h2><button class="x" data-act="close" aria-label="Bezárás">✕</button></div>
   <div class="pbody scroll">
     <div class="menu">
       <button data-act="close">Folytatás</button>
       <button data-act="save">Játék mentése</button>
-      <button data-act="ambient">Háttérhang: ${G.settings.ambient ? 'bekapcsolva' : 'kikapcsolva'}</button>
-      <button data-act="sfxtoggle">Hangeffektek: ${G.settings.sfx ? 'bekapcsolva' : 'kikapcsolva'}</button>
-      <button data-act="fullscreen">Teljes képernyő</button>
+      <button data-act="settings">Beállítások</button>
       ${G.settings.debugHidden ? '' : `<button class="ghost" data-act="debug">Tesztmód: ${G.settings.debug ? 'bekapcsolva' : 'kikapcsolva'}</button>`}
       ${G.settings.debug ? `<button data-act="cheat">+1000 Arany &amp; +1 Szint</button>
       <button data-act="cheatleg">Legendás tárgy dobása</button>
@@ -333,6 +373,7 @@ function tplPause() {
 }
 
 function tplTitle() {
+  if (showSettings) return tplSettings();
   const save = hasSave();
   return `<div class="title">
     <p class="eyebrow">Sötét fantasy akció-RPG</p>
@@ -341,6 +382,7 @@ function tplTitle() {
     <div class="menu">
       ${save ? '<button data-act="continue">Folytatás</button>' : ''}
       <button class="${save ? 'ghost' : ''}" data-act="new">${confirmNew ? 'Biztos? A mentés törlődik – koppints újra' : 'Új játék'}</button>
+      <button class="ghost" data-act="settings">Beállítások</button>
     </div>
     ${HELP}
   </div>`;
@@ -774,8 +816,12 @@ function onClick(e) {
       G.hooks.travel(W.area, a.start.x, a.start.y);
       return;
     }
-    case 'ambient': G.settings.ambient = !G.settings.ambient; setAmbientOn(G.settings.ambient); break;
-    case 'sfxtoggle': G.settings.sfx = !G.settings.sfx; setMuted(!G.settings.sfx); break;
+    case 'settings': showSettings = true; note = ''; break;
+    case 'setback': showSettings = false; note = ''; break;
+    case 'quality': setQuality(b.dataset.q); savePrefs(); break;
+    case 'haptics': G.settings.hapticsEnabled = !G.settings.hapticsEnabled; savePrefs(); haptic('combo'); break;
+    case 'ambient': G.settings.ambient = !G.settings.ambient; G.settings.soundTouched = true; setAmbientOn(G.settings.ambient); break;
+    case 'sfxtoggle': G.settings.sfx = !G.settings.sfx; G.settings.soundTouched = true; setMuted(!G.settings.sfx); break;
     case 'fullscreen': {
       const el = document.documentElement;
       try {

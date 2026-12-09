@@ -234,6 +234,7 @@ export function makeAI({ move, hit, shoot, slamBlast, spawn }) {
       const ph = e.hp < e.maxHp * 0.33 ? 3 : e.hp < e.maxHp * 0.66 ? 2 : 1;
       if (ph > (e.phase || 1)) {
         e.phase = ph; e.state = 'roar'; e.t = 1.6; e.tele.length = 0; G.projectiles.length = 0;
+        if (G.hooks.haptic) G.hooks.haptic('phase');
         banner(ph === 2 ? '„LÁSD AZ ŰRT, AMELY MEGSZÜLT!”' : '„VELEM EGYÜTT HAL MEG A VILÁGOD!”', `Xar'Thul ${ph === 2 ? 'második' : 'végső'} alakja`, 3.4, '#ff4a7a');
         sfx('boss'); shake(14); G.flash = 0.5;
         burst('dark', e.x, e.y - 70, 60, 420, 1.1, 14);

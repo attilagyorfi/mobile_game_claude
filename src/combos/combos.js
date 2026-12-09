@@ -4,6 +4,7 @@
 import { G, addText, shake } from '../engine/state.js';
 import { TAU, rand } from '../engine/utils.js';
 import { emit, burst, drawGlow } from '../engine/particles.js';
+import { addRing, addLight, addDecal } from '../fx/fx.js';
 import { damageEnemy } from '../enemies/enemies.js';
 import { hasLeg } from '../legendaries/legendaries.js';
 import { sfx } from '../audio/audio.js';
@@ -36,6 +37,12 @@ function steam(e, base) {
   burst('fire', e.x, e.y - 20, 18, 260, 0.5, 12, 14, 3);
   burst('dust', e.x, e.y - 14, 14, 150, 1.1, 20, 34, 1.5, -40);
   emit('white', e.x, e.y - 20, 0, 0, 0.22, 110, 0);
+  // scalding cloud: a white shock front, a slower steam ring and billowing vapour
+  addRing(e.x, e.y, 20, 175, 0.4, '255,240,220', 10);
+  addRing(e.x, e.y - 20, 10, 120, 0.6, '255,170,110', 5, false);
+  for (let i = 0; i < 12; i++) { const a = (i / 12) * TAU; emit('white', e.x + Math.cos(a) * 40, e.y - 16 + Math.sin(a) * 34, Math.cos(a) * 130, Math.sin(a) * 110 - 70, 0.9, 16, 44, 2, 0, 0.35); }
+  addDecal('scorch', e.x, e.y, 70, 3);
+  addLight(e.x, e.y - 20, 360, 0.5, 0.95);
 }
 
 function shards(e, base) {
@@ -50,6 +57,12 @@ function shards(e, base) {
   }
   for (let i = 0; i < 16; i++) { const a = (i / 16) * TAU; emit('frost', e.x, e.y - 20, Math.cos(a) * 420, Math.sin(a) * 420, 0.35, 8, 0, 2); }
   burst('spark', e.x, e.y - 20, 14, 220, 0.4, 7);
+  // shattering ice: long shards flung outwards, a frozen scar and a cold flash
+  for (let i = 0; i < 10; i++) { const a = rand(0, TAU), sp = rand(300, 560); emit('white', e.x, e.y - 20, Math.cos(a) * sp, Math.sin(a) * sp, 0.3, rand(3, 5), 0, 2.5); }
+  addRing(e.x, e.y, 16, 225, 0.38, '190,235,255', 7);
+  addRing(e.x, e.y - 20, 8, 90, 0.3, '255,255,255', 3, false);
+  addDecal('frost', e.x, e.y, 120, 2.6);
+  addLight(e.x, e.y - 20, 340, 0.4, 0.9);
 }
 
 function plasma(e, base) {
@@ -66,6 +79,14 @@ function plasma(e, base) {
   burst('dark', e.x, e.y - 20, 22, 280, 0.6, 12, 8, 2.5);
   burst('gold', e.x, e.y - 20, 16, 240, 0.5, 8, 0, 2.5);
   emit('dark', e.x, e.y - 20, 0, 0, 0.25, 100, 0);
+  // plasma discharge: a collapsing violet ring, a golden burst and arcs crawling outwards
+  addRing(e.x, e.y - 20, 150, 12, 0.32, '220,150,255', 6, false);
+  addRing(e.x, e.y, 14, 150, 0.45, '255,215,130', 7);
+  for (let i = 0; i < 7; i++) {
+    let a = (i / 7) * TAU + rand(-0.3, 0.3), x = e.x, y = e.y - 20;
+    for (let k = 0; k < 6; k++) { a += rand(-0.7, 0.7); x += Math.cos(a) * 20; y += Math.sin(a) * 18; emit(k % 2 ? 'spark' : 'dark', x, y, 0, 0, 0.22 + k * 0.03, 7 - k * 0.6, -8); }
+  }
+  addLight(e.x, e.y - 20, 330, 0.45, 0.9);
 }
 
 /** Called for every spell hit that left the enemy alive. */
@@ -90,6 +111,7 @@ export function elementHit(e, spell) {
     shake(8);
     sfx('combo');
     C.run(e, comboBase());
+    if (G.hooks.haptic) G.hooks.haptic('combo');
     if (G.hooks.onCombo) G.hooks.onCombo(key);
     return;
   }

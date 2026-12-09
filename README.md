@@ -90,4 +90,16 @@ Space dash, Q / Z potions, E interact, R companion ability, M map, J quest log, 
 - **Epilogue**: four animated cards, the last one with the statistics of the run (level, kills, elites, bosses, deaths, quests, legendaries, play time).
 - **Endgame**: the rift gate in the last camp opens the endless Dimenzió-hasadékok (re-rolled packs and guardian on every level, deeper levels scale up) and the Kín (Torment) difficulty I–III for the whole world.
 - Debug buttons: "3. Fejezet Útpont feloldása", "Teleport Xar'Thul elé", "+10 Szint", "Debug mód elrejtése" (five taps on the "Szünet" title bring the toggle back).
-- Particles are pooled and capped (720), off-screen props and enemies are culled; the service worker cache name changes with every build.
+- Particles are pooled and capped (360 / 720 / 1100 by quality), off-screen props and enemies are culled; the service worker cache name changes with every build.
+
+## Visual & gothic UI polish (v6)
+
+Presentation only: no balance, damage, loot, hitbox, quest, AI or save-schema changes.
+
+- **Hero**: layered drawing with a cape on a three-segment chain, hood, glowing eyes (dim and flicker under 30% HP), real four-arm poses per spell (braced flame, spread arms with a rune circle, all four raised with one element per palm), rarity glow of the equipped wand, dash afterimages, hit flash with squash & stretch, footstep dust / water splashes / ash.
+- **Pets**: ember, rune-sparkle and dust trails; a pulsing double rune ring and orbiting motes for the awakened form.
+- **Spells**: white-hot flame core, sparks and scorch decals; branching three-layer lightning; crystalline frost ring with cracked ground; meteors with a growing shadow, sky streak, shockwave and glowing crater; vortex event horizon with infalling light and a distorted rune ring; ribbon trails for the ultimate. Distinct combo explosions, arcing damage numbers with gold-outlined crits, death dissolve, high-contrast filling boss telegraphs.
+- **Lighting & atmosphere**: half-resolution lightmap with flickering fires and dynamic lights (flame jet, bolts, impacts, pet), uniform soft cast shadows, swaying trees, per-chapter ambience (dust, fog banks, spores and water glints, embers and ash, throne-room pulse, dust in cave torch light).
+- **UI**: `#121015`–`#1c1821` panels with bronze-gold frames and SVG corner flourishes, serif titles over a sans-serif body, 170 ms open/close transitions, rarity glow and legendary/ancient shimmer in the bag, glass HP/Mana orbs with waves and bubbles, rune-ring joystick with direction arrow and fade-out, metal-framed buttons with pie cooldown and a gold "ready" flash, floating rune-framed interact button plus a highlight ring on its target, octagonal minimap frame with a north marker, pulsing red edge under 25% HP, animated main menu (Folytatás / Új játék / Beállítások).
+- **Settings** (main menu and pause): graphics quality `Alacsony` / `Közepes` (default) / `Magas`, haptics on/off (`navigator.vibrate` on crits, combos, level-ups, legendary drops, boss phases and the ultimate), sound toggles. The two new options are stored under their own key `kiesPuszta.prefs.v1`; the save format is unchanged.
+- New modules: `src/engine/quality.js`, `src/fx/fx.js` (decals, rings, transient lights, death puffs), `src/fx/atmosphere.js`, `src/ui/titleScene.js`. Reworked: `src/player/playerRender.js`, `src/ui/hud.js`, `src/style.css`, plus render hooks in `game.js`, `spells.js`, `combos.js`, `enemies.js`, `pet.js`, `minimap.js`, `menus.js`.

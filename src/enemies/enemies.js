@@ -2,6 +2,7 @@
 import { G, addText, shake, banner, toast } from '../engine/state.js';
 import { TAU, rand, clamp } from '../engine/utils.js';
 import { emit, burst, drawGlow } from '../engine/particles.js';
+import { addDeath } from '../fx/fx.js';
 import { world, resolveColliders, pointBlocked, inCamp, freeSpot } from '../world/world.js';
 import { TYPES2, makeAI, drawType2, deathBurst } from './types2.js';
 import { damagePlayer, gainXp } from '../player/player.js';
@@ -107,7 +108,7 @@ export function damageEnemy(e, base, o = {}) {
     if (crit) e.accCrit = true;
   } else {
     addText(e.x, e.y - e.h, Math.round(dmg) + (crit ? '!' : ''), crit ? '#ffe14a' : o.raw ? '#bfe3ff' : '#ffffff', o.raw ? 13 : 15, crit);
-    if (crit) { shake(5); sfx('crit'); } else sfx('hit');
+    if (crit) { shake(5); sfx('crit'); if (G.hooks.haptic) G.hooks.haptic('crit'); } else sfx('hit');
   }
   if (o.knock && !e.boss) {
     const k = (o.knock * (o.raw ? 1 : d.knockMult)) / e.mass;
@@ -128,6 +129,7 @@ function flushAcc(e) {
 function killEnemy(e) {
   e.dead = true;
   flushAcc(e);
+  addDeath(e);
   if (e.slot) { e.slot.e = null; e.slot.deadAt = G.time; }
   const cy = e.y - e.h * 0.45;
   if (e.boss) {
@@ -537,11 +539,18 @@ export function drawEnemyGround(ctx) {
   for (const e of G.enemies) {
     if (!e.tele.length || e.state !== 'slam') continue;
     const k = 1 - e.t / e.teleT;
-    ctx.fillStyle = `rgba(190,40,200,${0.12 + k * 0.2})`;
-    ctx.strokeStyle = `rgba(230,90,255,${0.5 + k * 0.4})`;
-    ctx.lineWidth = 3;
+    // high-contrast telegraph: dark base, bright rim and an inner disc that fills up until the blow lands
+    const urgent = k > 0.75 ? 0.5 + Math.sin(G.time * 34) * 0.5 : 0;
     for (const c of e.tele) {
-      ctx.beginPath(); ctx.ellipse(c.x, c.y, c.r, c.r * 0.95, 0, 0, TAU); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = 'rgba(20,0,26,0.34)';
+      ctx.beginPath(); ctx.ellipse(c.x, c.y, c.r, c.r * 0.95, 0, 0, TAU); ctx.fill();
+      ctx.fillStyle = `rgba(${Math.round(215 + urgent * 40)},${Math.round(50 + urgent * 110)},${Math.round(235 - urgent * 60)},${0.3 + k * 0.28})`;
+      ctx.beginPath(); ctx.ellipse(c.x, c.y, c.r * k, c.r * 0.95 * k, 0, 0, TAU); ctx.fill();
+      ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(10,0,14,0.75)';
+      ctx.beginPath(); ctx.ellipse(c.x, c.y, c.r, c.r * 0.95, 0, 0, TAU); ctx.stroke();
+      ctx.lineWidth = 2.6; ctx.strokeStyle = `rgba(255,${Math.round(150 + urgent * 90)},255,${0.75 + k * 0.25})`;
+      ctx.stroke();
+      ctx.lineWidth = 2; ctx.strokeStyle = `rgba(255,235,255,${0.6 + k * 0.4})`;
       ctx.beginPath(); ctx.ellipse(c.x, c.y, c.r * k, c.r * 0.95 * k, 0, 0, TAU); ctx.stroke();
     }
   }

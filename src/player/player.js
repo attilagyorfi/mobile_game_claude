@@ -224,6 +224,7 @@ export function gainXp(amount) {
     p.hp = p.d.maxHp;
     p.mana = p.d.maxMana;
     p.levelFx = 1.6;
+    if (G.hooks.haptic) G.hooks.haptic('level');
     G.flash = 0.5;
     for (let i = 0; i < 46; i++) {
       const a = Math.random() * Math.PI * 2, r = rand(10, 46);

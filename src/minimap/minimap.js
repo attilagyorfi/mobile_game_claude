@@ -179,8 +179,12 @@ export function drawMinimap(ctx, R, time) {
   if (!m) return;
   const span = a.kind === 'cave' ? 1500 : 1900; // world units shown across
   const sc = R.w / span;
+  const oct = (g) => {
+    const c = R.w * 0.27, x0 = R.x - g, y0 = R.y - g, x1 = R.x + R.w + g, y1 = R.y + R.h + g;
+    ctx.beginPath(); ctx.moveTo(x0 + c, y0); ctx.lineTo(x1 - c, y0); ctx.lineTo(x1, y0 + c); ctx.lineTo(x1, y1 - c); ctx.lineTo(x1 - c, y1); ctx.lineTo(x0 + c, y1); ctx.lineTo(x0, y1 - c); ctx.lineTo(x0, y0 + c); ctx.closePath();
+  };
   ctx.save();
-  ctx.beginPath(); ctx.rect(R.x, R.y, R.w, R.h); ctx.clip();
+  oct(0); ctx.clip();
   ctx.fillStyle = '#050403'; ctx.fillRect(R.x, R.y, R.w, R.h);
   const k = PX / a.fogCell; // world -> map canvas
   const sx = (p.x - span / 2) * k, sy = (p.y - span / 2) * k, sw = span * k;
@@ -206,8 +210,26 @@ export function drawMinimap(ctx, R, time) {
   playerArrow(ctx, R.x + R.w / 2, R.y + R.h / 2, s * 0.9);
   ctx.restore();
   // frame + place name
-  ctx.lineWidth = 3; ctx.strokeStyle = '#1b1410'; ctx.strokeRect(R.x, R.y, R.w, R.h);
-  ctx.lineWidth = 1.5; ctx.strokeStyle = '#8a6d3a'; ctx.strokeRect(R.x, R.y, R.w, R.h);
+  // octagonal gothic frame: dark band, bronze edge, studs on the corners
+  ctx.lineJoin = 'miter';
+  ctx.lineWidth = 5.5 * s; ctx.strokeStyle = '#09070b'; oct(0); ctx.stroke();
+  const fg = ctx.createLinearGradient(0, R.y, 0, R.y + R.h);
+  fg.addColorStop(0, '#ecd29a'); fg.addColorStop(0.5, '#9e7b42'); fg.addColorStop(1, '#4a3820');
+  ctx.lineWidth = 2.4 * s; ctx.strokeStyle = fg; oct(0); ctx.stroke();
+  ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(200,162,90,0.35)'; oct(-4 * s); ctx.stroke();
+  const c = R.w * 0.27;
+  ctx.fillStyle = '#c8a25a';
+  for (const [x, y] of [[R.x + c, R.y], [R.x + R.w - c, R.y], [R.x + R.w, R.y + c], [R.x + R.w, R.y + R.h - c], [R.x + R.w - c, R.y + R.h], [R.x + c, R.y + R.h], [R.x, R.y + R.h - c], [R.x, R.y + c]]) { ctx.beginPath(); ctx.arc(x, y, 2.2 * s, 0, Math.PI * 2); ctx.fill(); }
+  // north marker
+  const nx = R.x + R.w / 2, ny = R.y;
+  ctx.fillStyle = '#09070b';
+  ctx.beginPath(); ctx.moveTo(nx, ny - 9 * s); ctx.lineTo(nx + 7 * s, ny + 2 * s); ctx.lineTo(nx, ny + 8 * s); ctx.lineTo(nx - 7 * s, ny + 2 * s); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#ecd29a';
+  ctx.beginPath(); ctx.moveTo(nx, ny - 7 * s); ctx.lineTo(nx + 4.5 * s, ny + 2 * s); ctx.lineTo(nx, ny + 5 * s); ctx.lineTo(nx - 4.5 * s, ny + 2 * s); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#b3262a';
+  ctx.beginPath(); ctx.moveTo(nx, ny - 7 * s); ctx.lineTo(nx + 4.5 * s, ny + 2 * s); ctx.lineTo(nx, ny + 0.5 * s); ctx.closePath(); ctx.fill();
+  ctx.font = `700 ${Math.round(7.5 * s)}px system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#ecd29a'; ctx.fillText('É', nx, ny + 14 * s);
 }
 
 // ---------- full map ----------

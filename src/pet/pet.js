@@ -4,6 +4,7 @@
 import { G, addText, shake, toast, banner } from '../engine/state.js';
 import { TAU, rand } from '../engine/utils.js';
 import { emit, burst, drawGlow } from '../engine/particles.js';
+import { Q } from '../engine/quality.js';
 import { resolveColliders, inCamp } from '../world/world.js';
 import { damageEnemy } from '../enemies/enemies.js';
 import { recalc } from '../player/stats.js';
@@ -229,6 +230,16 @@ export function updatePet(dt) {
     return;
   }
   e.ph += dt * 6;
+  // cosmetic trail: embers behind the wolf, rune sparkles under the owl, dust from the golem's steps
+  if (Q().trails) {
+    const rate = (e.moving ? 16 : 5) * (petEvolved() ? 1.5 : 1) * Q().ambient;
+    if (Math.random() < dt * rate) {
+      if (e.id === 'wolf') emit('ember', e.x - e.face * rand(4, 14), e.y - rand(4, 20), -e.face * rand(10, 40), -rand(20, 60), rand(0.4, 0.7), rand(2, 4), 0, 1);
+      else if (e.id === 'owl') emit(Math.random() < 0.5 ? 'frost' : 'white', e.x + rand(-10, 10), e.y - rand(40, 62), rand(-10, 10), rand(10, 34), rand(0.5, 0.9), rand(1.6, 3), 0, 0.5, 0, 0.8);
+      else if (e.moving) emit('dust', e.x + rand(-10, 10), e.y - 2, rand(-16, 16), -rand(6, 18), 0.6, rand(5, 8), 12, 1.5, 0, 0.5);
+      else emit('spark', e.x + rand(-9, 9), e.y - rand(20, 44), 0, -rand(10, 30), 0.4, rand(1.6, 2.6), 0, 0.5, 0, 0.6);
+    }
+  }
   if (e.cd > 0) e.cd -= dt;
   if (e.flash > 0) e.flash -= dt;
   e.atkT -= dt;
@@ -398,10 +409,21 @@ export function drawPet(ctx, time) {
   if (petEvolved()) {
     // awakened form: larger body wrapped in a pulsing rune halo
     ctx.globalCompositeOperation = 'lighter';
-    drawGlow(ctx, e.id === 'wolf' ? 'fire' : e.id === 'owl' ? 'frost' : 'spark', 0, e.id === 'owl' ? -52 : -20, 30 + Math.sin(time * 4) * 4, 0.35);
+    const kind = e.id === 'wolf' ? 'fire' : e.id === 'owl' ? 'frost' : 'spark', cy = e.id === 'owl' ? -52 : -20;
+    const beat = 0.5 + Math.sin(time * 3.2) * 0.5;
+    drawGlow(ctx, kind, 0, cy, 34 + beat * 10, 0.3 + beat * 0.2);
+    drawGlow(ctx, 'white', 0, cy, 10 + beat * 3, 0.16);
+    // three motes orbiting the awakened body
+    for (let i = 0; i < 3; i++) { const a = time * 2.4 + (i / 3) * TAU; drawGlow(ctx, kind, Math.cos(a) * 26, cy + Math.sin(a) * 11, 5, 0.9); }
     ctx.globalCompositeOperation = 'source-over';
-    ctx.strokeStyle = PETS[e.id].color; ctx.globalAlpha = 0.55; ctx.lineWidth = 1.6;
-    ctx.beginPath(); ctx.ellipse(0, 0, 24, 9, 0, time * 2, time * 2 + 4.6); ctx.stroke();
+    // double rune ring on the ground, pulsing with the aura
+    ctx.strokeStyle = PETS[e.id].color; ctx.lineWidth = 1.8;
+    ctx.globalAlpha = 0.5 + beat * 0.35;
+    ctx.beginPath(); ctx.ellipse(0, 0, 25 + beat * 2, 9.5 + beat, 0, 0, TAU); ctx.stroke();
+    ctx.globalAlpha = 0.7; ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    for (let i = 0; i < 8; i++) { const a = time * 1.5 + (i / 8) * TAU; ctx.moveTo(Math.cos(a) * 19, Math.sin(a) * 7.2); ctx.lineTo(Math.cos(a + 0.2) * 24, Math.sin(a + 0.2) * 9.1); }
+    ctx.stroke();
     ctx.globalAlpha = 1;
     ctx.scale(1.2, 1.2);
   }
