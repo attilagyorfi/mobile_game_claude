@@ -21,23 +21,23 @@ export const REVIVE_TIME = 15;
 export const PETS = {
   wolf: {
     name: 'Parázsfarkas', role: 'Támadó', price: 400, hp: 150, atk: 13, spd: 240, rate: 0.75, color: '#ff8a3c',
-    desc: 'Gyors, lángoló farkas. Közelharcban tép, harapása égési sebzést okoz.',
+    desc: 'Gyors, lángoló farkas. Közelről tép, és a harapása után ég a seb.',
     basic: 'Lángoló harapás: közelharci sebzés + Égés.',
-    aura: { name: 'Parázsaura', req: 3, desc: (l) => `A hős Tűzcsóvája és Pokoltüze +${6 * l}% sebzést okoz.` },
+    aura: { name: 'Parázsaura', req: 3, desc: (l) => `Az első és a negyedik varázslatod +${6 * l}% sebzést okoz.` },
     act: { name: 'Parázsroham', req: 6, cd: 10, desc: (l) => `Lángcsíkot húzva a célpontra veti magát: ${250 + 50 * l}% területi tűzsebzés.` },
   },
   owl: {
     name: 'Rúnabagoly', role: 'Mágikus / Támogató', price: 450, hp: 95, atk: 11, spd: 260, rate: 1.1, color: '#8fd0ff',
-    desc: 'A hős körül lebegő misztikus bagoly. Távolról lő rúnalövedékeket.',
+    desc: 'A fejed körül köröző, hallgatag bagoly. Távolról szórja a rúnalövedékeket.',
     basic: 'Rúnalövedék: célkövető távolsági támadás.',
-    aura: { name: 'Bölcsesség', req: 3, desc: (l) => `A hős mana-regenerációja +${(1.5 * l).toFixed(1)} / mp.` },
+    aura: { name: 'Bölcsesség', req: 3, desc: (l) => `Mana-regenerációd +${(1.5 * l).toFixed(1)} / mp.` },
     act: { name: 'Rúnavihar', req: 6, cd: 12, desc: (l) => `${6 + 2 * l} rúnalövedéket zúdít a közeli ellenfelekre.` },
   },
   golem: {
     name: 'Kőgólem', role: 'Védelmező / Tank', price: 500, hp: 330, atk: 16, spd: 165, rate: 1.2, color: '#9fe6d0',
-    desc: 'Robusztus rúnakő lény. Magára vonja a közeli ellenfelek figyelmét.',
+    desc: 'Rúnakőből rakott behemót. Magára vonja a közeli ellenfelek dühét.',
     basic: 'Kőököl: lassú, erős ütés. A közeli ellenfelek őt támadják.',
-    aura: { name: 'Kőbőr', req: 3, desc: (l) => `A hős ${3 * l}%-kal kevesebb sebzést szenved el.` },
+    aura: { name: 'Kőbőr', req: 3, desc: (l) => `${3 * l}%-kal kevesebb sebzést szenvedsz el.` },
     act: { name: 'Földrengés', req: 6, cd: 14, desc: (l) => `Megrázza a földet: sebzés és ${(1 + 0.2 * l).toFixed(1)} mp bénítás maga körül.` },
   },
 };
@@ -48,7 +48,7 @@ export const statCost = (d) => 80 + 40 * (d.up.atk + d.up.hp + d.up.spd);
 
 /** Awakened companions (side quest of chapter 2) are stronger and look different. */
 export const petEvolved = () => !!G.flags.petEvo;
-export const petName = (id) => (petEvolved() ? 'Ébredt ' : '') + PETS[id].name;
+export const petName = (id) => (petEvolved() ? 'Felébredt ' : '') + PETS[id].name;
 export const petCd = (id) => PETS[id].act.cd * (petEvolved() ? 0.75 : 1);
 
 export function petStats(id) {
@@ -96,7 +96,7 @@ export function buyPet(id) {
   G.flags.petPointBank = 0;
   G.pet.active = id;
   spawnPet();
-  banner(P.name, 'Új társ csatlakozott hozzád', 3, P.color);
+  banner(P.name, 'Új társ szegődött melléd', 3, P.color);
   sfx('level');
   saveGame();
   return true;
@@ -158,7 +158,7 @@ export function damagePet(amount) {
   if (e.hp <= 0) {
     e.hp = 0; e.deadT = REVIVE_TIME; e.target = null; e.shots.length = 0;
     burst('smoke', e.x, e.y - 14, 14, 90, 0.8, 12, 14, 2);
-    toast(`${petName(e.id)} visszahúzódott – ${REVIVE_TIME} mp múlva újraéled`, 3);
+    toast(`${petName(e.id)} elesett – ${REVIVE_TIME} mp múlva visszatér`, 3);
   }
 }
 

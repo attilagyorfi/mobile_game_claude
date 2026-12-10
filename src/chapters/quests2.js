@@ -12,6 +12,9 @@ const nearest = (list) => {
 const ANCHORS = [{ id: 'a1', x: 3600, y: 1750 }, { id: 'a2', x: 4300, y: 1800 }, { id: 'a3', x: 3750, y: 2400 }, { id: 'a4', x: 4400, y: 2450 }];
 const inCave = (w, id) => w.id === id;
 
+/** Either companion counts for the companion quests: the guild's own or the one bought from Míra. */
+const companionAlive = () => (G.petEnt && G.petEnt.hp > 0) || (G.compEnt && G.compEnt.hp > 0);
+
 export const ORDER2_MAIN = ['n1', 'n2', 'n3', 'n4', 'n5', 'o1', 'o2', 'o3', 'o4', 'o5'];
 export const ORDER2_SIDE = ['k3', 'p2', 'k4', 'p3'];
 const SEALS = [{ id: 's1', x: 2280, y: 1700 }, { id: 's2', x: 3320, y: 1700 }, { id: 's3', x: 2800, y: 2300 }];
@@ -22,10 +25,10 @@ export const QUESTS2 = {
     summary: 'Utazz az Útponton át az Árnyéklápra, és tisztítsd meg az Őrtorony Táborának környékét.',
     offer: [
       'Malakor bukása óta világít a tábor szélén az a régi rúnakő. A rend Útpontja – azt hittem, örökre kihunyt.',
-      'A másik varázsló nyomai északra vezetnek, az Árnyéklápra, ahol a rend utolsó bástyája állt. Lépj a kőre: mi, öregek és a karaván, utánad megyünk. Előbb azonban tisztítsd meg a tábor környékét a láp dögvészeitől.',
+      'A másik varázsló nyomai északra vezetnek, az Árnyéklápra, ahol a rend utolsó bástyája állt. Lépj a kőre: mi, öregek, meg a karaván megyünk utánad. De előbb tisztítsd meg a tábor környékét a láp dögvészeitől.',
     ],
     done: [
-      'Hát ez lenne az Őrtorony Tábora. A cölöpök állnak, a tűz ég – ennyi elég egy kezdethez.',
+      'Hát ez lenne az Őrtorony Tábora. A cölöpök állnak, a tűz ég – kezdetnek ennyi is elég.',
       'Érzed ezt a ködöt? Nem pára ez, gyermekem. A másik világ lehelete. Valaki nyitva tartja az ajtót.',
     ],
     reward: { xp: 1800, gold: 400, item: 'rare' },
@@ -44,11 +47,11 @@ export const QUESTS2 = {
     main: true, chapter: 2, giver: 'aldrik', req: 'n1', name: 'Nem Te Vagy az Utolsó',
     summary: 'Keresd meg a Rend Rejtett Szentélyét a láp nyugati szélén, és derítsd ki, ki járt előtted.',
     offer: [
-      'A Katakombában talált rúna… ugyanaz a kéz rajzolta, amelyik a láp nyugati szélén a holt fákra véste a jelét. Ott rejtőzik a rend titkos szentélye.',
-      'Ha a másik varázsló él, ott találod. Légy óvatos: nem tudjuk, barát-e – és azt sem, mi vigyáz most a szentélyre.',
+      'A Katakombában talált rúna… ugyanaz a kéz rótta, amelyik a láp nyugati szélén a holt fákra véste a jelét. Ott rejtőzik a rend titkos szentélye.',
+      'Ha a másik varázsló él, ott találod. Légy résen: nem tudjuk, barát-e – és azt sem, mi vigyáz most a szentélyre.',
     ],
     done: [
-      'Vaelen… az Árnyékmágus. Gyerek volt, amikor a rend elbukott – azt hittem, a lángok közt veszett. Egész életedben hazudtam neked, bár nem tudtam róla: nem te vagy az utolsó.',
+      'Vaelen… az Árnyékmágus. Gyerek volt, amikor a rend elbukott – azt hittem, a lángok közt veszett oda. Egész életedben hazudtam neked, ha tudtomon kívül is: nem te vagy az utolsó.',
       'Ő látta, mi van a repedések túloldalán. Hallgass rá, de a szívedet tartsd meg magadnak.',
     ],
     reward: { xp: 2400, gold: 500, item: 'rare' },
@@ -74,12 +77,12 @@ export const QUESTS2 = {
     main: true, chapter: 2, giver: 'vaelen', req: 'n2', name: 'A Másik Világ Árnyéka',
     summary: 'Gyűjts össze 3 Dimenzió-szilánkot: a Kriptából, a Bástya Szilánkőrétől és a Lápvidék romszigetéről.',
     offer: [
-      'Húsz évet töltöttem a repedések árnyékában, testvérem. Amit ti démonoknak hívtok, az csak előőrs. A túloldalon egy akarat vár – az Űr –, és a hadura, Vorgath már itt van a lápon.',
+      'Húsz évet töltöttem a repedések árnyékában, testvérem. Amit ti démonoknak hívtok, az csak előőrs. A túloldalon egy akarat vár – az Űr –, és a hadura, Vorgath, már itt jár a lápon.',
       'Három szilánk maradt abból a tükörből, amellyel a rend a túloldalra látott. Egy a kriptában süllyedt el keleten, egyet a Bástya Szilánkőre hord a mellében, egy a Lápvidék romszigetén hever. Hozd el őket, és megmutatom, mivel állunk szemben.',
     ],
     done: [
-      'Nézz bele. Látod a horgonyokat? Négy obszidián tüske, amely a mi világunkat a túloldalhoz láncolja. Amíg állnak, Vorgath sebezhetetlen.',
-      'Megérdemled, hogy megtanítsalak valamire, amit az árnyékban tanultam: a Dimenzió-örvényt. A varázskönyvedben megtalálod.',
+      'Nézz bele. Látod a horgonyokat? Négy obszidiántüske, amely a mi világunkat a túloldalhoz láncolja. Amíg állnak, Vorgath sebezhetetlen.',
+      'Kiérdemelted, hogy megtanítsalak valamire, amit az árnyékban lestem el: a Dimenzió-örvényre. A Varázskönyvedben megtalálod.',
     ],
     reward: { xp: 3200, gold: 650, item: 'rare', flag: 'vortexTaught', text: ['Új varázslat: Dimenzió-örvény'] },
     objectives: () => [
@@ -104,11 +107,11 @@ export const QUESTS2 = {
     summary: 'Törd meg a 4 Dimenzió-horgonyt a Szakadt Horgonyok Mezején.',
     offer: [
       'A horgonyok a láp északkeleti síkján állnak. Őrzik őket, és maguk is védekeznek – de a szilánkok erejével megrepesztheted a magjukat.',
-      'Mind a négyet törd meg. Amíg egy is áll, a Hadúr visszahúzza magát a halálból.',
+      'Mind a négyet törd meg. Amíg egy is áll, a Hadúr visszarántja magát a halálból.',
     ],
     done: [
       'Érzed, hogy megkönnyebbült a levegő? A láncok elszakadtak. Vorgath most már csak hús, vas és düh.',
-      'Az Obszidián Udvarban vár, északon. Nem fog elfutni – a fajtája nem ismeri azt a szót.',
+      'Az Obszidián Udvarban vár, északon. Nem fut el – a fajtája nem ismeri ezt a szót.',
     ],
     reward: { xp: 4000, gold: 800, item: 'rare' },
     objectives: () => [{ t: `Dimenzió-horgonyok megtörve: ${brokenCount(['a1', 'a2', 'a3', 'a4'])}/4`, ok: brokenCount(['a1', 'a2', 'a3', 'a4']) >= 4 }],
@@ -124,7 +127,7 @@ export const QUESTS2 = {
     summary: 'Menj az Obszidián Udvarba, és győzd le Vorgathot, a Hasadék Hadurát.',
     offer: [
       'Itt az idő. Vorgath egykor a királyság hadvezére volt – az Űr adott neki új testet és régi haragot.',
-      'Figyeld a földet a lába előtt: ahol a rúnák felizzanak, oda sújt le. Ha a páncélja vörösre vált, kétszer olyan veszélyes. Menj, testvérem. Én a horgonyok romjainál tartom a hátadat.',
+      'Figyeld a földet a lába előtt: ahol a rúnák felizzanak, oda sújt le. Ha a páncélja vörösre vált, kétszer olyan veszélyes. Menj, testvérem. Én a horgonyok romjainál vigyázom a hátadat.',
     ],
     done: [
       'Vége. A láp fellélegzik… de hallottad, mit hörgött a végén? „A Főváros már az Övé.”',
@@ -146,7 +149,7 @@ export const QUESTS2 = {
     summary: 'Szerezd meg a rend fegyverkovácsainak terveit a Megtört Bástya egyik vasládájából.',
     offer: [
       'Tudod, kik kovácsolták a rend pálcáit? A Bástya mesterei. A terveiket egy vasládában tartották a nyugati falnál.',
-      'Ha elhozod nekem, olyan mélyre edzem a vasadat, amilyenre még soha: +8-ig. És ráadásnak kapsz valamit a saját kezem munkájából.',
+      'Ha elhozod őket, olyan mélyre edzem a vasadat, amilyenre még soha: +8-ig. És ráadásnak kapsz valamit a saját kezem munkájából.',
     ],
     done: ['Ez az… nézd ezeket a vonalakat! Ezzel a tudással a tárgyaidat mostantól +8-ig fejlesztem. Ez pedig a tiéd – legendás darab, vigyázz rá.'],
     reward: { xp: 2500, gold: 600, legendary: true, flag: 'forge8', text: ['Kovácsolás +8-ig'] },
@@ -155,20 +158,20 @@ export const QUESTS2 = {
     target: () => ({ area: 'marsh', x: 820, y: 1780 }),
   },
   p2: {
-    chapter: 2, giver: 'mira', needFlag: 'ch2', minLevel: 15, name: 'A Bestia Ébredése',
-    summary: 'Vadássz le 12 Dimenzió-vadászt úgy, hogy a varázsállatod melletted harcol.',
+    chapter: 2, giver: 'mira', needFlag: 'ch2', minLevel: 15, name: 'A Bestia Felébresztése',
+    summary: 'Vadássz le 12 Dimenzió-vadászt úgy, hogy a társad melletted harcol.',
     offer: [
-      'A társad többre képes, mint hinnéd. A régi bestiaőrzők úgy hívták: Ébredés. Ehhez azonban a túloldal vadászainak esszenciája kell.',
+      'A társad többre képes, mint hinnéd. A régi bestiaőrzők úgy hívták: Felébresztés. Ehhez azonban a túloldal vadászainak esszenciája kell.',
       'Ejts el tizenkét Dimenzió-vadászt, miközben a társad melletted harcol. A többit bízd rám.',
     ],
     done: ['Nézd a szemét… már nem ugyanaz a lény. Minden társad felébredt: erősebbek, gyorsabbak, és a képességeik hamarabb töltődnek.'],
-    reward: { xp: 3000, gold: 500, flag: 'petEvo', text: ['Varázsállat Ébredése (+35% erő, gyorsabb képesség)'] },
+    reward: { xp: 3000, gold: 500, flag: 'petEvo', text: ['A társ Felébresztése (+35% erő, gyorsabb képesség)'] },
     objectives: (c) => [
-      { t: 'Legyen melletted varázsállat', ok: !!G.pet.active },
+      { t: 'Legyen melletted társ', ok: !!G.pet.active || !!G.compEnt },
       { t: `Dimenzió-vadászok legyőzve a társaddal: ${Math.min(c.kills || 0, 12)}/12`, ok: (c.kills || 0) >= 12 },
     ],
     on(type, data, c) {
-      if (type === 'kill' && data.type === 'hunter' && G.petEnt && G.petEnt.hp > 0 && (c.kills || 0) < 12) { c.kills = (c.kills || 0) + 1; return 1; }
+      if (type === 'kill' && data.type === 'hunter' && companionAlive() && (c.kills || 0) < 12) { c.kills = (c.kills || 0) + 1; return 1; }
       return null;
     },
     target: () => ({ area: 'marsh', x: 3750, y: 2540 }),
@@ -182,7 +185,7 @@ export const QUESTS2 = {
       'A piactéren hemzsegnek az Űrszülöttek: apró, éhes lények, a túloldal első hulláma. Ritkítsd meg őket, hogy a tábor lélegzethez jusson.',
     ],
     done: [
-      'A menekültek azt mondják, napok óta először aludtak. Köszönik – és én is.',
+      'A menekültek azt mondják, napok óta először aludtak. Hálásak érte – és én is.',
       'Láttad a tornyot a trónterem fölött? Az nem füst. Az égbolt szakadt be fölötte.',
     ],
     reward: { xp: 7000, gold: 1200, item: 'rare' },
@@ -256,7 +259,7 @@ export const QUESTS2 = {
     summary: 'Törd fel a trónterem kapuját záró 3 pecsétet a Királyi Sétányon.',
     offer: [
       'Három pecsét, három őrség. A Sétány falain belül állnak, a régi királyok szobrai között.',
-      'Amikor az utolsó is megreped, Ő tudni fogja, hogy jössz. Nem baj. Tudja meg.',
+      'Amikor az utolsó is megreped, Ő tudni fogja, hogy jössz. Nem baj. Hadd tudja.',
     ],
     done: [
       'A kapu nyitva. Innen már nincs több zár, nincs több hírnök, nincs több hadúr.',
@@ -298,7 +301,7 @@ export const QUESTS2 = {
     summary: 'Hozz egy tömb csillagvasat a Fekete Citadella vasládájából.',
     offer: [
       'A Citadella kovácsai olyan fémmel dolgoztak, ami az égből hullott: csillagvassal. Azt beszélik, egy tömb még ott hever a középső torony tövében, egy vasládában.',
-      'Ha elhozod, a rend ősi mesterei sem edzettek különbet nálam: +10-ig viszem a tárgyaidat. És kapsz tőlem egy darabot, amit még az öregek kovácsoltak – ősit.',
+      'Ha elhozod, a rend ősi mesterei sem edzettek nálam különbül: +10-ig viszem a tárgyaidat. És kapsz tőlem egy darabot, amit még az öregek kovácsoltak – ősit.',
     ],
     done: ['Fogd meg… érzed, hogy zümmög? Ezzel a tárgyaidat mostantól +10-ig fejlesztem. Ez pedig a tiéd: Ősi Legendás darab, erősebb mindennél, amit eddig láttál.'],
     reward: { xp: 6000, gold: 1500, legendary: true, ancient: true, flag: 'forge10', text: ['Kovácsolás +10-ig'] },
@@ -308,7 +311,7 @@ export const QUESTS2 = {
   },
   p3: {
     chapter: 3, giver: 'mira', needFlag: 'ch3', minLevel: 18, name: 'Lélekkötés',
-    summary: 'Győzz le 12 Űrhasítót úgy, hogy a varázsállatod melletted harcol.',
+    summary: 'Győzz le 12 Űrhasítót úgy, hogy a társad melletted harcol.',
     offer: [
       'Figyeltelek titeket. Már nem gazda és állat vagytok – egy lélek két testben. Van egy régi szertartás erre: a Lélekkötés.',
       'A túloldal leggyorsabb vadászai, az Űrhasítók szívében van, ami kell hozzá. Ejts el tizenkettőt a társaddal együtt.',
@@ -316,11 +319,11 @@ export const QUESTS2 = {
     done: ['Kész. Mostantól a társad minden csapása annak az elemnek az erejével sújt, amelyet te utoljára használtál – és együtt váltjátok ki az elemi kombókat.'],
     reward: { xp: 7000, gold: 1200, flag: 'petSyn', text: ['Lélekkötés: a társ a hős utolsó varázselemével támad (+15% sebzés)'] },
     objectives: (c) => [
-      { t: 'Legyen melletted varázsállat', ok: !!G.pet.active },
+      { t: 'Legyen melletted társ', ok: !!G.pet.active || !!G.compEnt },
       { t: `Űrhasítók legyőzve a társaddal: ${Math.min(c.kills || 0, 12)}/12`, ok: (c.kills || 0) >= 12 },
     ],
     on(type, data, c) {
-      if (type === 'kill' && data.type === 'ripper' && G.petEnt && G.petEnt.hp > 0 && (c.kills || 0) < 12) { c.kills = (c.kills || 0) + 1; return 1; }
+      if (type === 'kill' && data.type === 'ripper' && companionAlive() && (c.kills || 0) < 12) { c.kills = (c.kills || 0) + 1; return 1; }
       return null;
     },
     target: () => ({ area: 'capital', x: 4450, y: 2600 }),

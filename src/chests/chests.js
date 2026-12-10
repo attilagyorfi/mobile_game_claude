@@ -46,7 +46,7 @@ export function openChest(c) {
   if (c.special === 'starsteel') {
     G.flags.starsteel = true;
     addText(c.x, c.y - 50, 'Csillagvas', '#ffd84a', 15, true);
-    toast('Megtaláltad a Fekete Citadella csillagvas-tömbjét!', 3);
+    toast('Megtaláltad a Fekete Citadella csillagvastömbjét!', 3);
   }
   if (c.special === 'plans') {
     G.flags.plans = true;

@@ -18,7 +18,7 @@ function closeRift(r) {
   const B = r.kind ? BREAK[r.kind] : null;
   const s = qState(B ? B.quest : 'm3');
   if (s !== 'active' && s !== 'ready') {
-    toast(B ? B.deny : 'A repedés ellenáll – a Máguspecsét ereje nélkül nem zárható le', 2.6);
+    toast(B ? B.deny : 'A repedés ellenáll – a Máguspecsét ereje nélkül nem zárhatod le', 2.6);
     sfx('deny');
     return;
   }

@@ -2,9 +2,10 @@
 import { G } from '../engine/state.js';
 import { RARITY, RARITY_ORDER, maxUpgrade, sellValue } from '../loot/items.js';
 import { recalc } from '../player/stats.js';
+import { guild } from '../guild/guilds.js';
 
 export const RUNES = {
-  ember: { name: 'Parázsrúna', color: '#ff8a3c', desc: (lv) => `+${6 * lv}% tűzsebzés (Tűzcsóva, Pokoltűz)` },
+  ember: { name: 'Parázsrúna', color: '#ff8a3c', desc: (lv) => `+${6 * lv}% sebzés: ${guild().spells.flame.name}, ${guild().spells.hellfire.name}` },
   ice: { name: 'Jégrúna', color: '#9fe6ff', desc: (lv) => `+${2 * lv}% kritikus esély` },
   blood: { name: 'Vérkő', color: '#e0465a', desc: (lv) => `+${30 * lv} Max HP` },
   ether: { name: 'Éterrúna', color: '#9a8cff', desc: (lv) => `+${lv} mana-regeneráció / mp` },

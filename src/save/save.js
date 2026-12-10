@@ -35,7 +35,7 @@ export function saveGame() {
     flags: G.flags,
     chestsOpened: G.chestsOpened,
     riftsClosed: G.riftsClosed,
-    pet: { active: G.pet.active, owned: G.pet.owned, auto: G.pet.auto },
+    pet: { active: G.pet.active, owned: G.pet.owned, auto: G.pet.auto, comp: G.pet.comp },
     fog: fogToSave(),
   };
   try {
@@ -64,6 +64,10 @@ export function loadGame() {
       const up = obj(d.up);
       owned[id] = { lvl: d.lvl || 1, xp: d.xp || 0, pts: d.pts || 0, sp: d.sp || 0, up: { atk: up.atk || 0, hp: up.hp || 0, spd: up.spd || 0 }, aura: d.aura || 0, act: d.act || 0 };
     }
+    // v7: the guild companion (older saves have none: it joins with fresh upgrade points)
+    const cu = obj(obj(pet.comp).up);
+    const cap = (v) => Math.max(0, Math.min(10, Math.floor(v) || 0));
+    const comp = { up: { atk: cap(cu.atk), hp: cap(cu.hp), spd: cap(cu.spd) }, auto: obj(pet.comp).auto !== false };
     const quests = {};
     for (const id in obj(data.quests)) {
       const q = data.quests[id];
@@ -85,7 +89,7 @@ export function loadGame() {
       quests, flags,
       chestsOpened: { ...obj(data.chestsOpened) },
       riftsClosed: { ...obj(data.riftsClosed) },
-      pet: { active: owned[pet.active] ? pet.active : null, owned, auto: pet.auto !== false },
+      pet: { active: owned[pet.active] ? pet.active : null, owned, auto: pet.auto !== false, comp },
       fog: obj(data.fog),
       migrated: old,
     };

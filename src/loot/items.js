@@ -3,6 +3,7 @@
 import { G } from '../engine/state.js';
 import { rand, randInt, pick } from '../engine/utils.js';
 import { LEGENDARIES, LEGENDARY_IDS } from '../legendaries/legendaries.js';
+import { guild } from '../guild/guilds.js';
 
 export const SLOTS = ['ring', 'amulet', 'cloak', 'wand'];
 export const SLOT_NAMES = { ring: 'Gyűrű', amulet: 'Amulett', cloak: 'Köpeny', wand: 'Pálca' };
@@ -18,6 +19,9 @@ export const MAX_UPGRADE = 5;
 /** Upgrade cap: +5, +8 once Alamahn has the Bastion plans, +10 after the forge of the capital. */
 export const maxUpgrade = () => (G.flags.forge10 ? 10 : G.flags.forge8 ? 8 : MAX_UPGRADE);
 
+// spell affixes are labelled with the name the slot bears in the hero's guild
+const spellName = (id) => guild().spells[id].name;
+
 // key -> { label formatter, value range by item level, name prefix }
 const AFFIXES = {
   str: { fmt: (v) => `+${v} Erő`, min: (l) => 1 + l * 0.4, max: (l) => 3 + l * 0.7, prefix: 'Erős' },
@@ -26,10 +30,10 @@ const AFFIXES = {
   dex: { fmt: (v) => `+${v} Ügyesség`, min: (l) => 1 + l * 0.4, max: (l) => 3 + l * 0.7, prefix: 'Fürge' },
   hp: { fmt: (v) => `+${v} Max HP`, min: (l) => 10 + l * 4, max: (l) => 22 + l * 6, prefix: 'Vérvörös' },
   mana: { fmt: (v) => `+${v} Max Mana`, min: (l) => 8 + l * 3, max: (l) => 18 + l * 5, prefix: 'Azúr' },
-  flame: { fmt: (v) => `+${v}% Tűzcsóva sebzés`, min: (l) => 6 + l * 0.5, max: (l) => 13 + l, prefix: 'Parázsló', spell: true },
-  lightning: { fmt: (v) => `+${v}% Villámlánc sebzés`, min: (l) => 6 + l * 0.5, max: (l) => 13 + l, prefix: 'Viharos', spell: true },
-  frost: { fmt: (v) => `+${v}% Fagyhullám sebzés`, min: (l) => 6 + l * 0.5, max: (l) => 13 + l, prefix: 'Dermesztő', spell: true },
-  hellfire: { fmt: (v) => `+${v}% Pokoltűz sebzés`, min: (l) => 6 + l * 0.5, max: (l) => 13 + l, prefix: 'Pokoli', spell: true },
+  flame: { fmt: (v) => `+${v}% ${spellName('flame')} sebzés`, min: (l) => 6 + l * 0.5, max: (l) => 13 + l, prefix: 'Parázsló', spell: true },
+  lightning: { fmt: (v) => `+${v}% ${spellName('lightning')} sebzés`, min: (l) => 6 + l * 0.5, max: (l) => 13 + l, prefix: 'Viharos', spell: true },
+  frost: { fmt: (v) => `+${v}% ${spellName('frost')} sebzés`, min: (l) => 6 + l * 0.5, max: (l) => 13 + l, prefix: 'Dermesztő', spell: true },
+  hellfire: { fmt: (v) => `+${v}% ${spellName('hellfire')} sebzés`, min: (l) => 6 + l * 0.5, max: (l) => 13 + l, prefix: 'Pokoli', spell: true },
   crit: { fmt: (v) => `+${v}% Kritikus esély`, min: () => 2, max: (l) => 4 + l * 0.2, prefix: 'Éles' },
   speed: { fmt: (v) => `+${v}% Mozgási sebesség`, min: () => 3, max: (l) => 6 + l * 0.15, prefix: 'Szélsebes' },
   hpRegen: { fmt: (v) => `+${v} HP-regeneráció / mp`, min: () => 1, max: (l) => 2 + l * 0.25, prefix: 'Éltető' },

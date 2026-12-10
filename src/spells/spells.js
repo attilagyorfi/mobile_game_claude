@@ -1,13 +1,21 @@
 // Spell system: definitions, per-level scaling, casting and active effects.
 import { G, shake, toast, banner } from '../engine/state.js';
 import { TAU, angleDiff, rand } from '../engine/utils.js';
-import { emit, burst, drawGlow } from '../engine/particles.js';
+import { emit as emitRaw, burst as burstRaw, drawGlow as glowRaw } from '../engine/particles.js';
 import { addDecal, addRing, addLight } from '../fx/fx.js';
 import { Q } from '../engine/quality.js';
 import { damageEnemy } from '../enemies/enemies.js';
 import { aimForCast } from '../player/player.js';
-import { sfx } from '../audio/audio.js';
+import { sfx, setSpellPitch } from '../audio/audio.js';
+import { guild, gk } from '../guild/guilds.js';
 import { hasLeg } from '../legendaries/legendaries.js';
+
+// Every elemental particle of the spell code goes through the guild's palette,
+// so the same six spells burn as fire, moonlight, shadow, stone or thorns.
+const emit = (k, x, y, vx, vy, life, size, grow, drag, grav, alpha) => emitRaw(gk(k), x, y, vx, vy, life, size, grow, drag, grav, alpha);
+const burst = (k, x, y, n, speed, life, size, grow, drag, grav) => burstRaw(gk(k), x, y, n, speed, life, size, grow, drag, grav);
+const drawGlow = (ctx, k, x, y, size, alpha) => glowRaw(ctx, gk(k), x, y, size, alpha);
+const rgb = (i) => guild().rgb[i];
 
 export const MAX_SKILL = 5;
 export const SPELL_IDS = ['flame', 'lightning', 'frost', 'hellfire', 'vortex', 'ascend'];
@@ -30,14 +38,22 @@ export const SPELLS = {
     desc: 'A hős mind a négy karját az ég felé emeli, és robbanó meteorokat zúdít maga köré.',
   },
   vortex: {
-    name: 'Dimenzió-örvény', req: 12, color: '#b04cff', needFlag: 'vortexTaught', lockText: 'Vaelen tanítja meg (A Másik Világ Árnyéka)',
+    name: 'Dimenzió-örvény', req: 10, color: '#b04cff', needFlag: 'vortexTaught', lockText: 'Vaelen tanítja meg (A Másik Világ Árnyéka)',
     desc: 'Örvényt nyit a célponton: magához rántja a közeli ellenfeleket, és árnyéksebzést okoz, amíg forog. A főellenségeket nem mozdítja el.',
   },
   ascend: {
-    name: 'A Négy Kéz Felemelkedése', req: 18, color: '#ffd84a', needFlag: 'codex', lockText: 'A Négy Kéz Kódexe tanítja meg (A Rend Ősi Levéltára)',
+    name: 'A Négy Kéz Felemelkedése', req: 14, color: '#ffd84a', needFlag: 'codex', lockText: 'A Négy Kéz Kódexe tanítja meg (A Rend Ősi Levéltára)',
     desc: 'Végső varázslat. Rövid időre mind a négy kéz önállóan varázsol: nő a varázssebzés, a varázslatok nem fogyasztanak manát, és másodpercenként váltakozó elemi lökéshullám indul a hősből – ezek maguktól is kombókat váltanak ki.',
   },
 };
+
+/** Rename and recolour the six spell slots after the chosen guild (power stays the same per slot). */
+export function applyGuildSpells() {
+  const g = guild();
+  for (const id of SPELL_IDS) Object.assign(SPELLS[id], g.spells[id]);
+  setSpellPitch(g.pitch);
+}
+applyGuildSpells();
 
 /** Level requirement and story unlock (the last two spells are taught in the later chapters). */
 export const spellUnlocked = (id) => G.player.level >= SPELLS[id].req && (!SPELLS[id].needFlag || !!G.flags[SPELLS[id].needFlag]);
@@ -189,7 +205,7 @@ function castLightning(st) {
     const score = d * (1 + off * 2);
     if (score < best) { best = score; target = e; }
   }
-  if (!target) { toast('Nincs célpont a villámhoz'); sfx('deny'); return false; }
+  if (!target) { toast(`Nincs célpont: ${SPELLS.lightning.name}`); sfx('deny'); return false; }
   p.aim = Math.atan2(target.y - p.y, target.x - p.x);
   p.cast = { id: 'lightning', t: 0.3 };
   const pts = [handOrigin(p, p.aim)];
@@ -204,7 +220,7 @@ function castLightning(st) {
     burst('spark', cur.x, cur.y - cur.h * 0.5, 14, 240, 0.35, 5);
     emit('white', cur.x, cur.y - cur.h * 0.5, 0, 0, 0.14, 34, 0);
     addLight(cur.x, cur.y - cur.h * 0.5, 210, 0.32, 0.85);
-    addRing(cur.x, cur.y, 8, 46, 0.3, '150,200,255', 4);
+    addRing(cur.x, cur.y, 8, 46, 0.3, rgb(0), 4);
     const from = cur;
     damageEnemy(cur, dmg, { spell: 'lightning', angle: p.aim, knock: 60 });
     dmg *= 0.85;
@@ -228,7 +244,7 @@ function castFrost(st) {
   const p = G.player;
   p.cast = { id: 'frost', t: 0.45 };
   rings.push({ x: p.x, y: p.y, r: 16, maxR: st.radius, st, hit: new Set(), winter: hasLeg('winter'), rot: Math.random() * TAU });
-  addDecal('frost', p.x, p.y, st.radius * 0.92, 2.8);
+  addDecal('frost', p.x, p.y, st.radius * 0.92, 2.8, guild().rgb);
   addLight(p.x, p.y - 20, st.radius * 1.3, 0.45, 0.7);
   sfx('frost');
   return true;
@@ -269,7 +285,7 @@ function castVortex(st) {
   p.cast = { id: 'vortex', t: 0.4 };
   vortexes.push({ x: tx, y: ty, t: 0, st, tick: 0 });
   burst('dark', tx, ty - 10, 26, 240, 0.6, 10);
-  addRing(tx, ty, st.radius * 1.1, 14, 0.45, '200,120,255', 5);
+  addRing(tx, ty, st.radius * 1.1, 14, 0.45, rgb(0), 5);
   sfx('rift');
   return true;
 }
@@ -284,7 +300,7 @@ function castAscend(st) {
   addRing(p.x, p.y, 20, 260, 0.6, '255,220,120', 10);
   addLight(p.x, p.y - 30, 420, 0.7, 1);
   G.flash = Math.max(G.flash, 0.5); shake(9);
-  banner('A NÉGY KÉZ FELEMELKEDÉSE', '', 2, '#ffd84a');
+  banner(SPELLS.ascend.name.toUpperCase(), '', 2, '#ffd84a');
   sfx('level'); sfx('hellcast');
   if (G.hooks.haptic) G.hooks.haptic('ultimate');
   return true;
@@ -310,7 +326,7 @@ function updateVortexes(dt) {
       const a = Math.random() * TAU, r = st.radius * (0.4 + Math.random() * 0.6);
       emit('dark', v.x + Math.cos(a) * r, v.y - 10 + Math.sin(a) * r * 0.9, -Math.cos(a) * r * 1.6 - Math.sin(a) * 60, -Math.sin(a) * r * 1.6 + Math.cos(a) * 60, 0.5, rand(4, 8), 0, 1);
     }
-    if (v.t >= st.dur) { burst('dark', v.x, v.y - 10, 30, 300, 0.6, 10); addRing(v.x, v.y, 10, st.radius, 0.4, '200,120,255', 6); addLight(v.x, v.y - 10, st.radius * 1.6, 0.35, 0.7); vortexes.splice(i, 1); }
+    if (v.t >= st.dur) { burst('dark', v.x, v.y - 10, 30, 300, 0.6, 10); addRing(v.x, v.y, 10, st.radius, 0.4, rgb(0), 6); addLight(v.x, v.y - 10, st.radius * 1.6, 0.35, 0.7); vortexes.splice(i, 1); }
   }
 }
 
@@ -328,7 +344,7 @@ function updateAscension(dt) {
       damageEnemy(e, p.ascendNova, { spell, angle: Math.atan2(e.y - p.y, e.x - p.x), knock: 40 });
     }
     for (let k = 0; k < 28; k++) { const a = (k / 28) * TAU; emit(fx, p.x + Math.cos(a) * 30, p.y - 14 + Math.sin(a) * 26, Math.cos(a) * 420, Math.sin(a) * 380, 0.42, 9, 0, 2); }
-    addRing(p.x, p.y, 26, 215, 0.42, spell === 'frost' ? '170,230,255' : spell === 'lightning' ? '170,190,255' : '255,150,60', 7);
+    addRing(p.x, p.y, 26, 215, 0.42, rgb(spell === 'frost' ? 1 : spell === 'lightning' ? 2 : 0), 7);
     sfx(spell === 'frost' ? 'frost' : spell === 'lightning' ? 'lightning' : 'boom');
   }
   if (p.ascendT <= 0) { p.ascendT = 0; burst('gold', p.x, p.y - 30, 24, 200, 0.6, 7); }
@@ -390,7 +406,7 @@ export function updateSpells(dt) {
       burst('ember', m.x, m.y - 8, 16, 260, 0.9, 5, 0, 1.5, 200);
       burst('smoke', m.x, m.y - 14, 8, 90, 1.1, 18, 30, 1.5, -40);
       emit('white', m.x, m.y - 8, 0, 0, 0.18, 70, 0);
-      addRing(m.x, m.y, m.st.radius * 0.25, m.st.radius * 1.5, 0.45, '255,170,80', 9);
+      addRing(m.x, m.y, m.st.radius * 0.25, m.st.radius * 1.5, 0.45, rgb(0), 9);
       addDecal('crater', m.x, m.y, m.st.radius * 0.8, 3.2);
       addLight(m.x, m.y - 10, m.st.radius * 3, 0.5, 0.95);
       shake(6);
@@ -438,11 +454,11 @@ export function drawSpellGround(ctx) {
   for (const v of vortexes) {
     const k = Math.min(1, v.t * 4) * Math.min(1, (v.st.dur - v.t) * 3), R = v.st.radius;
     const gr = ctx.createRadialGradient(v.x, v.y, 4, v.x, v.y, R);
-    gr.addColorStop(0, `rgba(6,2,12,${0.9 * k})`); gr.addColorStop(0.5, `rgba(50,16,80,${0.45 * k})`); gr.addColorStop(1, 'rgba(50,16,80,0)');
+    gr.addColorStop(0, `rgba(6,2,12,${0.9 * k})`); gr.addColorStop(0.5, `rgba(${rgb(2)},${0.4 * k})`); gr.addColorStop(1, `rgba(${rgb(2)},0)`);
     ctx.fillStyle = gr;
     ctx.beginPath(); ctx.ellipse(v.x, v.y, R, R * 0.9, 0, 0, TAU); ctx.fill();
     // distorted rune ring: a wobbling polygon with glyph ticks, turning against the spiral
-    ctx.strokeStyle = `rgba(220,160,255,${0.75 * k})`; ctx.lineWidth = 1.8;
+    ctx.strokeStyle = `rgba(${rgb(1)},${0.75 * k})`; ctx.lineWidth = 1.8;
     ctx.beginPath();
     for (let s = 0; s <= 48; s++) {
       const a = (s / 48) * TAU - G.time * 0.9, r = R * (0.96 + Math.sin(a * 5 + G.time * 6) * 0.035 + Math.sin(a * 9 - G.time * 4) * 0.02);
@@ -456,7 +472,7 @@ export function drawSpellGround(ctx) {
       ctx.moveTo(v.x + Math.cos(a) * r0, v.y + Math.sin(a) * r0 * 0.9); ctx.lineTo(v.x + Math.cos(a + 0.06) * r1, v.y + Math.sin(a + 0.06) * r1 * 0.9);
     }
     ctx.stroke();
-    ctx.strokeStyle = `rgba(200,120,255,${0.6 * k})`; ctx.lineWidth = 2.5;
+    ctx.strokeStyle = `rgba(${rgb(0)},${0.6 * k})`; ctx.lineWidth = 2.5;
     for (let i = 0; i < 3; i++) {
       // three spiral arms rotating inwards
       ctx.beginPath();
@@ -470,13 +486,13 @@ export function drawSpellGround(ctx) {
   }
   for (const r of rings) {
     const k = r.r / r.maxR;
-    ctx.strokeStyle = `rgba(170,230,255,${0.8 * (1 - k * 0.6)})`;
+    ctx.strokeStyle = `rgba(${rgb(0)},${0.8 * (1 - k * 0.6)})`;
     ctx.lineWidth = 10 * (1 - k * 0.5);
     ctx.beginPath(); ctx.ellipse(r.x, r.y, r.r, r.r * 0.94, 0, 0, TAU); ctx.stroke();
-    ctx.fillStyle = `rgba(140,210,255,${0.12 * (1 - k)})`;
+    ctx.fillStyle = `rgba(${rgb(0)},${0.12 * (1 - k)})`;
     ctx.fill();
     // crystalline crown: ice spikes riding the front of the ring
-    ctx.fillStyle = `rgba(225,248,255,${0.85 * (1 - k * 0.7)})`;
+    ctx.fillStyle = `rgba(${rgb(1)},${0.85 * (1 - k * 0.7)})`;
     const n = 22;
     for (let i = 0; i < n; i++) {
       const a = r.rot + (i / n) * TAU, len = (i % 3 === 0 ? 26 : 15) * (1 - k * 0.4), wd = 0.05;
@@ -492,7 +508,7 @@ export function drawSpellGround(ctx) {
   const hp = G.player;
   if (hp && hp.ascendT > 0) runeCircle(ctx, hp.x, hp.y, 62, G.time * 1.2, `rgba(255,214,110,${0.75 * Math.min(1, hp.ascendT)})`);
   for (const f of fires) {
-    ctx.fillStyle = `rgba(255,90,20,${0.22 * Math.min(1, f.t)})`;
+    ctx.fillStyle = `rgba(${rgb(0)},${0.22 * Math.min(1, f.t)})`;
     ctx.beginPath(); ctx.ellipse(f.x, f.y, f.r, f.r * 0.9, 0, 0, TAU); ctx.fill();
   }
   for (const m of meteors) {
@@ -502,10 +518,10 @@ export function drawSpellGround(ctx) {
     // the shadow of the falling rock grows until impact
     ctx.fillStyle = `rgba(0,0,0,${0.18 + k * 0.4})`;
     ctx.beginPath(); ctx.ellipse(m.x, m.y, m.st.radius * 0.7 * k, m.st.radius * 0.6 * k, 0, 0, TAU); ctx.fill();
-    ctx.strokeStyle = `rgba(255,120,40,${0.35 + k * 0.5})`;
+    ctx.strokeStyle = `rgba(${rgb(0)},${0.35 + k * 0.5})`;
     ctx.lineWidth = 2;
     ctx.beginPath(); ctx.ellipse(m.x, m.y, m.st.radius * k, m.st.radius * k * 0.9, 0, 0, TAU); ctx.stroke();
-    ctx.fillStyle = `rgba(255,90,20,${0.1 + k * 0.12})`;
+    ctx.fillStyle = `rgba(${rgb(0)},${0.1 + k * 0.12})`;
     ctx.fill();
   }
 }
@@ -552,14 +568,14 @@ export function drawSpellAir(ctx) {
     for (let i = 0; i < 14; i++) {
       const ph = (G.time * (0.9 + (i % 4) * 0.22) + i * 0.137) % 1, a = i * 2.399 + G.time * 1.6 + ph * 1.8;
       const r0 = R * (1 - ph) * 0.95 + 8, r1 = Math.max(6, r0 - R * 0.2 * (0.4 + ph));
-      ctx.strokeStyle = `rgba(${i % 3 ? '215,160,255' : '255,255,255'},${k * ph * 0.8})`; ctx.lineWidth = 1 + ph * 1.6;
+      ctx.strokeStyle = `rgba(${i % 3 ? rgb(0) : '255,255,255'},${k * ph * 0.8})`; ctx.lineWidth = 1 + ph * 1.6;
       ctx.beginPath();
       ctx.moveTo(v.x + Math.cos(a) * r0, v.y - 10 + Math.sin(a) * r0 * 0.9);
       ctx.lineTo(v.x + Math.cos(a + 0.28) * r1, v.y - 10 + Math.sin(a + 0.28) * r1 * 0.9);
       ctx.stroke();
     }
     // bright accretion rim around the black core
-    ctx.strokeStyle = `rgba(235,200,255,${0.85 * k})`; ctx.lineWidth = 2.2;
+    ctx.strokeStyle = `rgba(${rgb(1)},${0.85 * k})`; ctx.lineWidth = 2.2;
     ctx.beginPath(); ctx.ellipse(v.x, v.y - 10, 15 + Math.sin(G.time * 11) * 1.5, 13.5, 0, 0, TAU); ctx.stroke();
     drawGlow(ctx, 'dark', v.x, v.y - 10, 30, 0.5 * k);
   }
@@ -567,7 +583,7 @@ export function drawSpellAir(ctx) {
   if (hero && hero.ascendT > 0) {
     const k = Math.min(1, hero.ascendT);
     drawGlow(ctx, 'gold', hero.x, hero.y - 30, 78 + Math.sin(G.time * 9) * 6, 0.45 * k);
-    const COL = ['255,140,50', '150,220,255', '190,190,255', '190,110,255'];
+    const COL = [rgb(0), rgb(1), rgb(0), rgb(2)];
     ctx.lineCap = 'round';
     for (let i = 0; i < 4; i++) {
       const a = G.time * 3 + (i / 4) * TAU;
@@ -577,7 +593,7 @@ export function drawSpellAir(ctx) {
         ctx.strokeStyle = `rgba(${COL[i]},${(1 - q / 9) * 0.7 * k})`; ctx.lineWidth = 6 * (1 - q / 9) + 0.5;
         ctx.beginPath(); ctx.moveTo(hero.x + Math.cos(a0) * 34, hero.y - 30 + Math.sin(a0) * 22); ctx.lineTo(hero.x + Math.cos(a1) * 34, hero.y - 30 + Math.sin(a1) * 22); ctx.stroke();
       }
-      drawGlow(ctx, ['fire', 'frost', 'spark', 'dark'][i], hero.x + Math.cos(a) * 34, hero.y - 30 + Math.sin(a) * 22, 15, 0.9 * k);
+      drawGlow(ctx, i % 2 ? guild().kinds.alt : guild().kinds.main, hero.x + Math.cos(a) * 34, hero.y - 30 + Math.sin(a) * 22, 15, 0.9 * k);
       drawGlow(ctx, 'white', hero.x + Math.cos(a) * 34, hero.y - 30 + Math.sin(a) * 22, 4, 0.9 * k);
     }
   }
@@ -585,15 +601,15 @@ export function drawSpellAir(ctx) {
   for (const b of bolts) {
     const a = 1 - b.t / b.life;
     const [main, forks] = boltPath(b);
-    // purple bloom, cyan body, white-hot core
-    const PASS = [[`rgba(150,90,255,${a * 0.35})`, 13], [`rgba(90,200,255,${a * 0.75})`, 6], [`rgba(255,255,255,${a})`, 2.2]];
+    // deep bloom, guild-coloured body, white-hot core
+    const PASS = [[`rgba(${rgb(2)},${a * 0.35})`, 13], [`rgba(${rgb(0)},${a * 0.75})`, 6], [`rgba(255,255,255,${a})`, 2.2]];
     for (const [col, lw] of PASS) {
       ctx.strokeStyle = col; ctx.lineWidth = lw;
       ctx.beginPath();
       for (const [x, y, mv] of main) { if (mv) ctx.moveTo(x, y); else ctx.lineTo(x, y); }
       ctx.stroke();
     }
-    ctx.strokeStyle = `rgba(120,210,255,${a * 0.6})`; ctx.lineWidth = 3;
+    ctx.strokeStyle = `rgba(${rgb(0)},${a * 0.6})`; ctx.lineWidth = 3;
     ctx.beginPath(); for (const f of forks) { ctx.moveTo(f[0][0], f[0][1]); for (let q = 1; q < f.length; q++) ctx.lineTo(f[q][0], f[q][1]); } ctx.stroke();
     ctx.strokeStyle = `rgba(255,255,255,${a * 0.9})`; ctx.lineWidth = 1.1;
     ctx.beginPath(); for (const f of forks) { ctx.moveTo(f[0][0], f[0][1]); for (let q = 1; q < f.length; q++) ctx.lineTo(f[q][0], f[q][1]); } ctx.stroke();
@@ -608,7 +624,7 @@ export function drawSpellAir(ctx) {
     // flame streak torn out of the sky
     const tx = fx + 62, ty = fy - 190;
     const g = ctx.createLinearGradient(fx, fy, tx, ty);
-    g.addColorStop(0, 'rgba(255,220,150,0.9)'); g.addColorStop(0.3, 'rgba(255,120,30,0.55)'); g.addColorStop(1, 'rgba(255,60,10,0)');
+    g.addColorStop(0, `rgba(${rgb(1)},0.9)`); g.addColorStop(0.3, `rgba(${rgb(0)},0.55)`); g.addColorStop(1, `rgba(${rgb(2)},0)`);
     ctx.strokeStyle = g; ctx.lineWidth = 16; ctx.beginPath(); ctx.moveTo(fx, fy); ctx.lineTo(tx, ty); ctx.stroke();
     ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(255,240,200,0.5)'; ctx.beginPath(); ctx.moveTo(fx, fy); ctx.lineTo(fx + 31, fy - 95); ctx.stroke();
     drawGlow(ctx, 'fire', fx, fy, 34, 1);

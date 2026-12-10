@@ -36,7 +36,8 @@ src/
   dungeon/           the two enterable caves (tile grid, rooms, torches, guardians)
   quests/            main chain + side quests, tracker, quest targets
   npcs/              camp NPCs, dialogue trees
-  pet/               companions: AI, levelling, upgrades, abilities
+  pet/               Míra companions: AI, levelling, upgrades, abilities
+  guild/             guild data (spells, combos, looks) and the starter companion
   chests/            loot chests
   minimap/           fog of war, minimap, full map
   story/             prologue and chapter ending texts
@@ -108,3 +109,16 @@ Presentation only: no balance, damage, loot, hitbox, quest, AI or save-schema ch
 - **UI**: `#121015`–`#1c1821` panels with bronze-gold frames and SVG corner flourishes, serif titles over a sans-serif body, 170 ms open/close transitions, rarity glow and legendary/ancient shimmer in the bag, glass HP/Mana orbs with waves and bubbles, rune-ring joystick with direction arrow and fade-out, metal-framed buttons with pie cooldown and a gold "ready" flash, floating rune-framed interact button plus a highlight ring on its target, octagonal minimap frame with a north marker, pulsing red edge under 25% HP, animated main menu (Folytatás / Új játék / Beállítások).
 - **Settings** (main menu and pause): graphics quality `Alacsony` / `Közepes` (default) / `Magas`, haptics on/off (`navigator.vibrate` on crits, combos, level-ups, legendary drops, boss phases and the ultimate), sound toggles. The two new options are stored under their own key `kiesPuszta.prefs.v1`; the save format is unchanged.
 - New modules: `src/engine/quality.js`, `src/fx/fx.js` (decals, rings, transient lights, death puffs), `src/fx/atmosphere.js`, `src/ui/titleScene.js`. Reworked: `src/player/playerRender.js`, `src/ui/hud.js`, `src/style.css`, plus render hooks in `game.js`, `spells.js`, `combos.js`, `enemies.js`, `pet.js`, `minimap.js`, `menus.js`.
+
+## Guilds, companions and mobile HUD (v7)
+
+No changes to quest content or order, bosses, balance numbers or the save key.
+
+- **Five guilds**, chosen once on a new game (old saves without a guild get the chooser on first load): Parázsláng (Bátorság, Parázs a Tűzróka), Holdszövő (Bölcsesség, Luna), Suttogó Árnyak (Ravaszság, Éjfél), Kőszív (Kitartás, Bazalt), Életfonó (Együttérzés, Harmat). Each has a start bonus, a passive, its own colours and an animated portrait in the chooser; the guild card is shown in the Character panel.
+- **Guild spells**: six spells per guild on the same six slots (unlock at level 1 / 3 / 5 / 7 / 10 / 14) with identical strength per slot – only name, element, colours, particles and pitch differ. Three guild combos per guild (3 s marks, ×1.7 / ×1.8 / ×1.9, 35 ms hit-stop). Buttons, the spellbook and the combo help follow the guild.
+- **Starter companion** from the prologue: levels with the hero, attack / health / speed upgrades (one point per level, max 10 each), its own aura and active ability (HUD button or `G`), follows into caves, returns 15 s after falling. A second companion from Míra (level 10+) fights alongside it; both have their own tab („1. társhely" / „2. társhely") and HUD portrait.
+- **Hero redesign**: every guild's hero has four separately animated arms with guild-coloured power in all four hands, a tattered swaying cloak with gold rune embroidery, glowing eyes, pointed ears, and a rune vortex above the head while casting; guild variations (hood and beaded beard, moon circlet, mask and daggers, helm and stone armour, leaf crown).
+- **Mobile HUD**: spell buttons sit in the bottom row in line with the health orb, the minimap is a fixed 92 px in the top-right corner, toasts moved to the top centre; no HUD element overlaps another from 568×320 up to 932×430.
+- **Text**: all Hungarian UI and story text was proofread and unified (e.g. „társhely", „Felébresztés", „Életital", „Manaital").
+- **Save**: key `kiesPuszta.save.v1` and schema version are unchanged; the guild is the flag `flags.guild`, companion upgrades live in the new `pet.comp` object, both filled with defaults when missing.
+- New modules: `src/guild/guilds.js`, `src/guild/companion.js`.

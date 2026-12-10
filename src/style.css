@@ -194,6 +194,7 @@ button.danger { color: #ff8a7a; border-color: #6a2a22; }
 .cost .lack { color: #ff6a5e; }
 button.wide { width: 100%; margin-top: 10px; }
 .panel-shop, .panel-equip { width: min(820px, 100%); }
+.panel-guild { width: min(880px, 100%); }
 .menu { }
 @media (max-height: 420px) {
   .cell { min-height: 34px; max-height: 42px; }
@@ -336,6 +337,28 @@ h1, h2 { color: var(--gold-hi); text-shadow: 0 1px 0 #000, 0 0 14px rgba(200, 16
 #topbar button { background: radial-gradient(circle at 35% 30%, #322a38, #0c0a0f); border: 1px solid var(--bronze); box-shadow: 0 0 0 2px #0a080c, 0 0 0 3px #6a5230, 0 3px 8px rgba(0, 0, 0, 0.6); }
 #topbar svg { fill: var(--gold-hi); }
 @media (max-width: 620px) { #overlay.on-title .panel-title { width: 100%; } }
+
+/* guilds: chooser, guild card on the character sheet, companion tabs */
+.gtabs { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; margin: 0 0 10px; }
+.gtab { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 50px; padding: 5px 3px; opacity: 0.7; border-bottom: 3px solid var(--c); }
+.gtab b { font-family: var(--font-display); font-size: 11.5px; line-height: 1.12; color: var(--c); }
+.gtab small { font-size: 9px; letter-spacing: 0.06em; text-transform: uppercase; }
+.gtab.on { opacity: 1; border-color: var(--c); box-shadow: inset 0 0 16px color-mix(in srgb, var(--c) 28%, transparent), 0 0 12px color-mix(in srgb, var(--c) 35%, transparent); }
+.gbody { display: grid; grid-template-columns: minmax(150px, 32%) 1fr; gap: 14px; align-items: start; padding: 10px; background: rgba(6, 5, 9, 0.5); border: 1px solid var(--line); border-left: 3px solid var(--c); }
+.gport { width: 100%; height: auto; display: block; position: sticky; top: 0; }
+.ginfo h3 { margin: 0 0 2px; font-family: var(--font-display); font-size: 19px; letter-spacing: 0.04em; }
+.ginfo p { margin: 0 0 8px; font-size: 13px; }
+.ginfo .gtrait { color: var(--muted); letter-spacing: 0.1em; text-transform: uppercase; font-size: 11px; }
+.ginfo .gtrait b { color: var(--bone); }
+.ginfo .objs { margin: 0 0 8px; }
+.ginfo .gspells { font-size: 12px; line-height: 1.5; }
+.gcard { display: flex; gap: 10px; align-items: center; padding: 6px 10px 6px 6px; margin: 6px 0 8px; background: rgba(6, 5, 9, 0.5); border: 1px solid var(--line); border-left: 3px solid var(--c); }
+.gcard > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.gcard b { font-family: var(--font-display); }
+.gmini { width: 66px; height: auto; flex: none; }
+.ptabs { grid-template-columns: 1fr 1fr; max-width: none; margin: 8px 14px 0; }
+.ptabs button { min-height: 40px; }
+@media (max-width: 620px) { .gtabs { grid-template-columns: repeat(2, 1fr); } .gbody { grid-template-columns: 1fr; } .gport { max-width: 220px; margin: 0 auto; position: static; } }
 @media (prefers-reduced-motion: reduce) {
   #overlay.opening, #overlay.closing, #overlay.opening .panel, #overlay.closing .panel, .r-legendary, .r-ancient, .r-legendary::after, .r-ancient::after { animation: none !important; }
 }

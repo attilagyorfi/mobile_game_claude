@@ -94,13 +94,18 @@ export function setAmbientOn(on) {
   if (ambBus) ambBus.gain.setTargetAtTime(ambientOn ? 1 : 0, ac.currentTime, 0.05);
 }
 
+// The hero's spells sound in the pitch of the chosen guild (deep stone, bright moon...).
+const SPELL_SFX = { lightning: 1, frost: 1, hellcast: 1, boom: 1, rift: 1, combo: 1 };
+let spellPitch = 1, pm = 1;
+export function setSpellPitch(v) { spellPitch = v; }
+
 function tone(freq, dur, type = 'sine', vol = 0.2, slideTo = 0, delay = 0) {
   const t = ac.currentTime + delay;
   const o = ac.createOscillator();
   const g = ac.createGain();
   o.type = type;
-  o.frequency.setValueAtTime(freq, t);
-  if (slideTo) o.frequency.exponentialRampToValueAtTime(Math.max(20, slideTo), t + dur);
+  o.frequency.setValueAtTime(freq * pm, t);
+  if (slideTo) o.frequency.exponentialRampToValueAtTime(Math.max(20, slideTo * pm), t + dur);
   g.gain.setValueAtTime(0.0001, t);
   g.gain.linearRampToValueAtTime(vol, t + 0.008);
   g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
@@ -117,8 +122,8 @@ function noise(dur, vol, type = 'lowpass', f0 = 1000, f1 = 0, delay = 0) {
   src.loopStart = Math.random();
   const f = ac.createBiquadFilter();
   f.type = type;
-  f.frequency.setValueAtTime(f0, t);
-  if (f1) f.frequency.exponentialRampToValueAtTime(Math.max(30, f1), t + dur);
+  f.frequency.setValueAtTime(f0 * pm, t);
+  if (f1) f.frequency.exponentialRampToValueAtTime(Math.max(30, f1 * pm), t + dur);
   const g = ac.createGain();
   g.gain.setValueAtTime(vol, t);
   g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
@@ -136,6 +141,7 @@ export function sfx(name) {
   const now = ac.currentTime;
   if (last[name] !== undefined && now - last[name] < (MIN_GAP[name] || 0.03)) return;
   last[name] = now;
+  pm = SPELL_SFX[name] ? spellPitch : 1;
   switch (name) {
     case 'hit': noise(0.07, 0.22, 'bandpass', 1400, 500); break;
     case 'crit': noise(0.12, 0.3, 'bandpass', 2400, 600); tone(880, 0.12, 'triangle', 0.12, 440); break;

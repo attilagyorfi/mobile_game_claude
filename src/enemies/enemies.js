@@ -9,6 +9,7 @@ import { damagePlayer, gainXp } from '../player/player.js';
 import { rollDrops } from '../loot/drops.js';
 import { questEvent } from '../quests/quests.js';
 import { damagePet, petGainXp } from '../pet/pet.js';
+import { damageComp } from '../guild/companion.js';
 import { sfx } from '../audio/audio.js';
 import { elementHit, statusDamageMult, drawStatus } from '../combos/combos.js';
 import { ELITE_HP, applyElite, updateElite, absorb, onEliteHit, onEliteDeath, drawEliteAura, drawElitePlate } from '../elites/elites.js';
@@ -193,6 +194,8 @@ export function updateProjectiles(dt) {
       gone = true;
     }
     if (!gone && pet && pet.hp > 0 && pet.id !== 'owl' && Math.hypot(b.x - pet.x, b.y - pet.y) < b.r + pet.r) { damagePet(b.dmg); gone = true; }
+    const comp = G.compEnt;
+    if (!gone && comp && comp.hp > 0 && comp.id !== 'luna' && Math.hypot(b.x - comp.x, b.y - comp.y) < b.r + comp.r) { damageComp(b.dmg); gone = true; }
     if (gone) {
       burst('dark', b.x, b.y - 18, 6, 80, 0.3, 6);
       arr[i] = arr[arr.length - 1];
@@ -223,6 +226,7 @@ let attacker = null; // enemy whose AI is running (for vampiric elites)
 function hit(target, dmg, x, y) {
   let ok = true;
   if (target === G.player) ok = damagePlayer(dmg, x, y);
+  else if (target === G.compEnt) damageComp(dmg);
   else damagePet(dmg);
   if (ok && attacker && attacker.aff) onEliteHit(attacker, dmg);
   return ok;
@@ -489,6 +493,12 @@ export function updateEnemies(dt) {
           if (pet && pet.hp > 0) {
             const px = pet.x - e.x, py = pet.y - e.y, pd = Math.hypot(px, py) || 0.001;
             if ((pet.id === 'golem' && pd < 270) || pd < dp * 0.55) { tg = pet; tx = px; ty = py; td = pd; }
+          }
+          // the guild companion draws attention the same way (the owl flies out of reach, the turtle taunts)
+          const comp = G.compEnt;
+          if (comp && comp.hp > 0 && comp.id !== 'luna') {
+            const px = comp.x - e.x, py = comp.y - e.y, pd = Math.hypot(px, py) || 0.001;
+            if (pd < td && ((comp.id === 'turtle' && pd < 240) || pd < dp * 0.55)) { tg = comp; tx = px; ty = py; td = pd; }
           }
           let sp = e.speed;
           if (e.slowT > 0) { e.slowT -= dt; sp *= 0.45; }

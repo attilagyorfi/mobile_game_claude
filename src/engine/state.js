@@ -25,6 +25,7 @@ export const G = {
   fog: {}, // area id -> Uint8Array of revealed cells
   pet: { active: null, owned: {}, auto: true },
   petEnt: null,
+  compEnt: null, // the guild companion (pet.comp holds its upgrades)
   interact: null, // { label, run } - the contextual action currently in reach
   fade: null, // { t, dur, mid, done } area transition
   zone: '',

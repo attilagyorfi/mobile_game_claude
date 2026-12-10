@@ -1,7 +1,7 @@
 // DOM menus (Hungarian UI): title, character sheet, spellbook, equipment,
 // quest log, companions, NPC dialogue, shop, story pages, pause and death
 // screens. Opening any of them pauses the game.
-import { G } from '../engine/state.js';
+import { G, banner } from '../engine/state.js';
 import { resetInput } from '../engine/input.js';
 import { STAT_KEYS, STAT_INFO, recalc, xpForLevel } from '../player/stats.js';
 import { MAX_POTIONS, POTION_PRICE, MANA_POTION_PRICE, gainXp } from '../player/player.js';
@@ -12,7 +12,10 @@ import { petName, PETS, PET_IDS, PET_MIN_LEVEL, MAX_UP, MAX_PSKILL, petXpFor, pe
 import { STORY } from '../story/story.js';
 import { WAYPOINTS } from '../chapters/maps.js';
 import { world, areas, surfaceOf } from '../world/world.js';
-import { SPELLS, SPELL_IDS, MAX_SKILL, spellLines, spellUnlocked, spellLockText } from '../spells/spells.js';
+import { SPELLS, SPELL_IDS, MAX_SKILL, spellLines, spellUnlocked, spellLockText, applyGuildSpells } from '../spells/spells.js';
+import { GUILDS, GUILD_IDS, guild, guildId, hasGuild, COMBO_MULT, COMBO_KEYS } from '../guild/guilds.js';
+import { COMPS, COMP_MAX_UP, COMP_REVIVE, compInfo, compStats, compData, compPoints, compLevel, compCd, upgradeComp, spawnComp, drawCompSprite } from '../guild/companion.js';
+import { drawHeroPortrait } from '../player/playerRender.js';
 import { SLOTS, SLOT_NAMES, RARITY, BAG_MAX, maxUpgrade, describeAffix, affixLabel, itemName, sellValue, generateItem } from '../loot/items.js';
 import { dropItem } from '../loot/drops.js';
 import { LEGENDARIES } from '../legendaries/legendaries.js';
@@ -35,6 +38,9 @@ let dbgTaps = 0;
 let fromCanvas = false; // menu opened by a canvas tap (interaction button)
 let dlg = null; // { npc, node } while talking to an NPC
 let story = null; // { id, page } while a story screen is shown
+let guildSel = 'ember'; // guild highlighted in the chooser
+let petTab = 'comp'; // companion panel: 'comp' (guild companion) | 'pet' (bought from Míra)
+let portraitRaf = 0;
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const head = (title) => `<div class="phead"><h2>${title}</h2><button class="x" data-act="close" aria-label="Bezárás">✕</button></div>`;
@@ -53,7 +59,7 @@ export function initMenus(handlers) {
   panel.addEventListener('click', onClick);
   overlay.addEventListener('click', (e) => {
     // the tap that opened a menu from the canvas also produces a click here: ignore it
-    if (e.target === overlay && !(fromCanvas && performance.now() - openedAt < 400) && current && current !== 'title' && current !== 'death' && current !== 'story') closeMenu();
+    if (e.target === overlay && !(fromCanvas && performance.now() - openedAt < 400) && current && current !== 'title' && current !== 'death' && current !== 'story' && current !== 'guild') closeMenu();
   });
   refreshTopbar();
 }
@@ -78,7 +84,9 @@ function hideOverlay() {
 export function openMenu(id, arg) {
   const gameMenu = id !== 'title' && id !== 'death';
   if (gameMenu && G.mode !== 'play' && G.mode !== 'menu') return;
-  if (id === 'pet' && !G.pet.active) return;
+  if (id === 'pet' && !G.pet.active && !hasGuild()) return;
+  if (id === 'pet') petTab = arg === 'pet' && G.pet.active ? 'pet' : 'comp';
+  if (id === 'guild') guildSel = guildId();
   if (!current) { openedAt = performance.now(); fromCanvas = id === 'dialog' || id === 'waypoint' || id === 'riftgate'; }
   current = id;
   sel = null; confirmNew = false; confirmDrop = null; note = ''; showSettings = false;
@@ -114,8 +122,8 @@ export function refreshTopbar() {
   topbar.querySelector('[data-menu="spells"]').classList.toggle('pulse', canSkill);
   const pet = G.pet.active && G.pet.owned[G.pet.active];
   const pb = topbar.querySelector('[data-menu="pet"]');
-  pb.classList.toggle('hidden', !pet);
-  pb.classList.toggle('pulse', !!pet && (pet.pts > 0 || (pet.sp > 0 && ['aura', 'act'].some((k) => pet[k] < MAX_PSKILL && pet.lvl >= PETS[G.pet.active][k].req))));
+  pb.classList.toggle('hidden', !pet && !hasGuild());
+  pb.classList.toggle('pulse', (hasGuild() && compPoints() > 0) || !!pet && (pet.pts > 0 || (pet.sp > 0 && ['aura', 'act'].some((k) => pet[k] < MAX_PSKILL && pet.lvl >= PETS[G.pet.active][k].req))));
   topbar.querySelector('[data-menu="quests"]').classList.toggle('pulse', QUEST_ORDER.some((q) => qState(q) === 'ready'));
 }
 
@@ -169,6 +177,70 @@ function tplWaypoint() {
 
 // ---------- templates ----------
 
+/** The hero's guild on the character sheet: portrait, virtue, starting bonus and passive. */
+function guildCard() {
+  if (!hasGuild()) return '';
+  const g = guild(), C = compInfo();
+  return `<div class="gcard" style="--c:${g.color}">
+    <canvas class="gmini" data-guild="${guildId()}" width="132" height="150"></canvas>
+    <div>
+      <b style="color:${g.color}">${g.name}</b>
+      <small>Erény: ${g.trait} · Társ: ${C.name}, ${C.title}</small>
+      <small>Kezdő bónusz: ${g.bonus}</small>
+      <small>${g.passive[0]}: ${g.passive[1]}</small>
+    </div>
+  </div>`;
+}
+
+/** Guild chooser: shown once for a new hero and for saves made before the guilds existed. */
+function tplGuild() {
+  const g = GUILDS[guildSel], C = COMPS[g.comp];
+  const tabs = GUILD_IDS.map((id) => `<button class="gtab ${id === guildSel ? 'on' : ''}" style="--c:${GUILDS[id].color}" data-act="guildsel" data-id="${id}"><b>${GUILDS[id].name}</b><small>${GUILDS[id].trait}</small></button>`).join('');
+  const spells = SPELL_IDS.map((id) => `<span style="color:${g.spells[id].color}">${g.spells[id].name}</span>`).join(' · ');
+  const combos = COMBO_KEYS.map((k) => `<span style="color:${g.combos[k].color}">${comboName(g.combos[k].name)}</span>`).join(' · ');
+  return `<div class="phead"><h2>Válassz rendet</h2></div>
+  <div class="pbody scroll guild">
+    <div class="gbody" style="--c:${g.color}">
+      <canvas class="gport" data-guild="${guildSel}" data-comp="1" width="340" height="300"></canvas>
+      <div class="ginfo">
+        <div class="gtabs">${tabs}</div>
+        <h3 style="color:${g.color}">${g.name}</h3>
+        <p class="gtrait">Erény: <b>${g.trait}</b></p>
+        <p>${g.desc}</p>
+        <ul class="objs">
+          <li>• Kezdő bónusz: <b>${g.bonus}</b></li>
+          <li>• Passzív – ${g.passive[0]}: ${g.passive[1]}</li>
+          <li>• Társ: <b style="color:${C.color}">${C.name}, ${C.title}</b> (${C.role.toLowerCase()})</li>
+          <li>• Aura – ${C.aura[0]}: ${C.aura[1]}</li>
+          <li>• Képesség – ${C.act[0]}: ${C.act[1]}</li>
+        </ul>
+        <p class="gspells"><b>Varázslatok:</b> ${spells}</p>
+        <p class="gspells"><b>Kombók:</b> ${combos}</p>
+        <div class="menu wide"><button data-act="guildpick">Felesküszöm: ${g.name}</button></div>
+        <p class="note left">Öt rend, öt erény. Amelyiknek most felesküszöl, azé maradsz: az adja a köpenyed színét, a kezed tüzét és a társat, aki melléd szegődik. A varázslatok ereje minden rendben ugyanaz – csak a színük, a hangjuk és a nevük más.</p>
+      </div>
+    </div>
+  </div>`;
+}
+
+const comboName = (n) => n.charAt(0) + n.slice(1).toLowerCase().replace('!', '');
+
+/** Spellbook help: the marks left by each spell and the three combos of the guild. */
+function comboHelp() {
+  const g = guild(), S = g.spells;
+  const cards = COMBO_KEYS.map((k) => {
+    const [a, b] = k.split('+'), C = g.combos[k];
+    return `<div class="card" style="--c:${C.color}">
+      <div class="chead"><b>${comboName(C.name)}</b><small>×${String(COMBO_MULT[k]).replace('.', ',')} kombósebzés</small></div>
+      <small>${g.marks[a]} + ${g.marks[b]}</small>
+      <p>${C.desc}</p>
+    </div>`;
+  }).join('');
+  return `<p class="cap">Kombók</p>
+    <p class="note left">Minden találat 3 másodpercre jelet hagy az ellenfélen. ${S.flame.name} és ${S.hellfire.name}: <b>${g.marks.fire}</b> · ${S.frost.name}: <b>${g.marks.frost}</b> · ${S.lightning.name}: <b>${g.marks.shock}</b>. Sújts a megjelöltre egy másik jelű varázslattal, és a két jel összecsap – a világ egy szívdobbanásra megáll.</p>
+    <div class="cards three">${cards}</div>`;
+}
+
 function tplStats() {
   const p = G.player, d = p.d;
   const rows = STAT_KEYS.map((k) => {
@@ -183,6 +255,7 @@ function tplStats() {
   <div class="pbody scroll two">
     <div>
       <p class="lead">${p.level}. szintű Négykezű  ·  XP ${p.xp} / ${xpForLevel(p.level)}</p>
+      ${guildCard()}
       <p class="points ${p.statPoints ? 'has' : ''}">Elosztható tulajdonságpont: <b>${p.statPoints}</b></p>
       ${rows}
     </div>
@@ -229,6 +302,7 @@ function tplSpells() {
   <div class="pbody scroll">
     <p class="points ${p.skillPoints ? 'has' : ''}">Elkölthető képességpont: <b>${p.skillPoints}</b></p>
     <div class="cards">${cards}</div>
+    ${comboHelp()}
   </div>`;
 }
 
@@ -314,11 +388,12 @@ function tplEquip() {
   </div>`;
 }
 
-const HELP = `<ul class="help">
+const help = () => `<ul class="help">
   <li><b>Mozgás:</b> bal hüvelykujj bárhol a képernyő bal felén (gépen: WASD)</li>
-  <li><b>Tűzcsóva:</b> a nagy gomb nyomva tartva; húzd el az ujjad a kézi célzáshoz (gépen: egér)</li>
-  <li><b>Varázslatok:</b> a három íves gomb (gépen: 1, 2, 3)</li>
-  <li><b>Kitérés / Italok:</b> jobb szélső gombok (gépen: Szóköz / Q / Z)</li>
+  <li><b>${SPELLS.flame.name}:</b> a nagy gomb nyomva tartva; húzd el az ujjad a kézi célzáshoz (gépen: egér)</li>
+  <li><b>Varázslatok:</b> az alsó sor gombjai az élet- és a managömb között (gépen: 1–5)</li>
+  <li><b>Kitérés / Italok:</b> a második sor jobb szélén (gépen: Szóköz / Q / Z)</li>
+  <li><b>Társak:</b> a mancsos gombok a második sorban (gépen: G és R)</li>
   <li><b>Interakció:</b> a középen megjelenő gomb – láda, NPC, barlang (gépen: E)</li>
   <li><b>Térkép:</b> koppints a jobb felső minitérképre (gépen: M) · <b>Küldetésnapló:</b> J</li>
 </ul>`;
@@ -368,7 +443,7 @@ function tplPause() {
       <button class="ghost" data-act="title">Vissza a főmenübe</button>
     </div>
     <p class="note">${note || 'A játék automatikusan is ment: szintlépéskor, küldetéseknél, ládanyitáskor és menük bezárásakor.'}</p>
-    ${HELP}
+    ${help()}
   </div>`;
 }
 
@@ -384,7 +459,7 @@ function tplTitle() {
       <button class="${save ? 'ghost' : ''}" data-act="new">${confirmNew ? 'Biztos? A mentés törlődik – koppints újra' : 'Új játék'}</button>
       <button class="ghost" data-act="settings">Beállítások</button>
     </div>
-    ${HELP}
+    ${help()}
   </div>`;
 }
 
@@ -430,7 +505,7 @@ function tplQuests() {
   </div>`;
 }
 
-function tplPet() {
+function petBody() {
   const id = G.pet.active, d = G.pet.owned[id], P = PETS[id], st = petStats(id), p = G.player;
   const cost = statCost(d);
   const STATN = { atk: ['Támadás', Math.round(st.atk)], hp: ['Életerő', st.maxHp], spd: ['Sebesség', Math.round(st.spd)] };
@@ -458,17 +533,16 @@ function tplPet() {
     </div>`;
   };
   const others = PET_IDS.filter((o) => G.pet.owned[o]).map((o) => `<button class="${o === id ? 'sel' : 'ghost'}" data-act="petswitch" data-id="${o}" ${o === id ? 'disabled' : ''}>${PETS[o].name} (${G.pet.owned[o].lvl}.)</button>`).join('');
-  return `${head('Varázsállat')}
-  <div class="pbody scroll two">
+  return `<div class="pbody scroll two">
     <div>
       <p class="lead"><b style="color:${P.color}">${petName(id)}</b> · ${P.role} · ${d.lvl}. szint · XP ${d.xp} / ${petXpFor(d.lvl)}</p>
       <p class="muted">${P.desc}</p>
-      ${G.flags.petEvo ? '<p class="note left">Ébredt alak: +35% életerő és sebzés, 25%-kal rövidebb töltési idő.</p>' : ''}${G.flags.petSyn ? '<p class="note left">Lélekkötés: a társ minden találata a hős utolsó varázslatának elemével sújt.</p>' : ''}
+      ${G.flags.petEvo ? '<p class="note left">Felébresztve: +35% életerő és sebzés, 25%-kal rövidebb töltési idő.</p>' : ''}${G.flags.petSyn ? '<p class="note left">Lélekkötés: a társ minden találata a hős utolsó varázslatának elemével sújt.</p>' : ''}
       <p class="points ${d.pts ? 'has' : ''}">Fejlesztési pont: <b>${d.pts}</b> · Képességpont: <b>${d.sp}</b> · Arany: <b>${p.gold}</b></p>
       ${rows}
-      <p class="cap">Társaid</p>
+      <p class="cap">Míra lényei</p>
       <div class="actions">${others}</div>
-      <p class="note left">Új társat Míránál vásárolhatsz a táborban. Ha a társad elesik, 15 mp múlva újraéled.</p>
+      <p class="note left">A második társhelyre Míra lényei közül hívhatsz egyet; a többi a táborban vár. Ha elesik, 15 mp múlva visszatér.</p>
     </div>
     <div class="stack">
       <div class="card" style="--c:${P.color}"><div class="chead"><b>Alaptámadás</b></div><p>${P.basic}</p></div>
@@ -479,12 +553,57 @@ function tplPet() {
   </div>`;
 }
 
+/** The guild companion: level follows the hero, three upgradable stats, aura and active ability. */
+function compBody() {
+  const C = compInfo(), st = compStats(), d = compData(), pts = compPoints();
+  const STATN = { atk: ['Támadás', Math.round(st.atk)], hp: ['Életerő', st.maxHp], spd: ['Sebesség', Math.round(st.spd)] };
+  const rows = Object.keys(STATN).map((k) => {
+    const maxed = d.up[k] >= COMP_MAX_UP;
+    return `<div class="row">
+      <div class="rinfo"><b>${STATN[k][0]}</b><span class="val">${STATN[k][1]}</span><small>Fejlesztés: ${d.up[k]} / ${COMP_MAX_UP}</small></div>
+      <button data-act="compstat" data-k="${k}" ${!maxed && pts > 0 ? '' : 'disabled'}>${maxed ? 'Max' : '+ (1 pont)'}</button>
+    </div>`;
+  }).join('');
+  return `<div class="pbody scroll two">
+    <div>
+      <div class="gcard" style="--c:${C.color}">
+        <canvas class="gmini" data-guild="${guildId()}" data-only="comp" width="132" height="120"></canvas>
+        <div>
+          <b style="color:${C.color}">${C.name}, ${C.title}</b>
+          <small>${C.role} · ${compLevel()}. szint – veled együtt lép szintet</small>
+          <small>${C.desc}</small>
+        </div>
+      </div>
+      ${G.flags.petEvo ? '<p class="note left">Felébresztve: +35% életerő és sebzés, 25%-kal rövidebb töltési idő.</p>' : ''}${G.flags.petSyn ? '<p class="note left">Lélekkötés: minden találata az utolsó varázslatod elemével sújt.</p>' : ''}
+      <p class="points ${pts ? 'has' : ''}">Fejlesztési pont: <b>${pts}</b> <span class="muted">· szintenként egy jár</span></p>
+      ${rows}
+      <p class="note left">${C.name} a prológus óta veled van, és a barlangokba is követ. Ha elesik, ${COMP_REVIVE} mp múlva visszatér. ${G.pet.active ? 'A második társhelyen Míra lénye harcol mellette.' : 'A második társhely a 10. szinttől tölthető be Míra lényeivel.'}</p>
+    </div>
+    <div class="stack">
+      <div class="card" style="--c:${C.color}"><div class="chead"><b>${C.aura[0]}</b></div><small>Állandó aura</small><p>${C.aura[1]}</p></div>
+      <div class="card" style="--c:${C.color}"><div class="chead"><b>${C.act[0]}</b></div><small>Aktív képesség · töltési idő ${compCd().toFixed(1).replace('.0', '').replace('.', ',')} mp</small><p>${C.act[1]}</p></div>
+      <button class="ghost" data-act="compauto">Aktív képesség: ${d.auto ? 'automatikus használat' : 'kézi (HUD-gomb / G)'}</button>
+    </div>
+  </div>`;
+}
+
+/** Companion panel with the two companion slots as tabs. */
+function tplPet() {
+  const pet = G.pet.active;
+  if (!hasGuild() || (petTab === 'pet' && !pet)) petTab = hasGuild() ? 'comp' : 'pet';
+  const tabs = hasGuild() ? `<div class="seg ptabs">
+    <button class="${petTab === 'comp' ? 'on' : ''}" data-act="pettab" data-id="comp">1. társhely · ${compInfo().name}</button>
+    <button class="${petTab === 'pet' ? 'on' : ''}" data-act="pettab" data-id="pet" ${pet ? '' : 'disabled'}>2. társhely · ${pet ? PETS[pet].name : 'üres'}</button>
+  </div>` : '';
+  return `${head('Társak')}${tabs}${petTab === 'pet' ? petBody() : compBody()}`;
+}
+
 function tplPetshop() {
   const p = G.player;
   const cards = PET_IDS.map((id) => {
     const P = PETS[id], own = G.pet.owned[id];
     let btn;
-    if (own) btn = id === G.pet.active ? '<span class="tag">Aktív társad</span>' : `<button data-act="petswitch" data-id="${id}">Legyen ő a társam</button>`;
+    if (own) btn = id === G.pet.active ? '<span class="tag">A második társhelyen áll</span>' : `<button data-act="petswitch" data-id="${id}">Álljon ő mellém</button>`;
     else btn = `<button data-act="petbuy" data-id="${id}" ${p.gold >= P.price ? '' : 'disabled'}>Megveszem (${P.price} arany)</button>`;
     return `<div class="card" style="--c:${P.color}">
       <div class="chead"><b>${P.name}</b><small>${P.role}</small></div>
@@ -495,7 +614,7 @@ function tplPetshop() {
   }).join('');
   return `${head('Míra lényei')}
   <div class="pbody scroll">
-    <p class="points has">Aranyad: <b>${p.gold}</b> <span class="muted">· Egyszerre egy társ lehet aktív, a többit bármikor előhívhatod.</span></p>
+    <p class="points has">Aranyad: <b>${p.gold}</b> <span class="muted">· A második társhelyre egyszerre egy lény állhat${hasGuild() ? `; ${compInfo().name} közben végig veled marad` : ''}.</span></p>
     <div class="cards three">${cards}</div>
   </div>`;
 }
@@ -535,9 +654,9 @@ function shopTrade() {
   const commons = p.bag.filter((it) => it.rarity === 'common');
   const cg = commons.reduce((a, it) => a + sellValue(it), 0);
   return `<div>
-      <div class="row"><div class="rinfo"><b>Életerő ital</b><span class="val">${p.potions} / ${MAX_POTIONS}</span><small>Visszaadja az életerőd 45%-át.</small></div>
+      <div class="row"><div class="rinfo"><b>Életital</b><span class="val">${p.potions} / ${MAX_POTIONS}</span><small>Visszaadja az életerőd 45%-át.</small></div>
         <button data-act="buy" ${p.gold >= POTION_PRICE && p.potions < MAX_POTIONS ? '' : 'disabled'}>${POTION_PRICE} arany</button></div>
-      <div class="row"><div class="rinfo"><b>Mana ital</b><span class="val">${p.manaPotions} / ${MAX_POTIONS}</span><small>Visszaadja a manád 60%-át.</small></div>
+      <div class="row"><div class="rinfo"><b>Manaital</b><span class="val">${p.manaPotions} / ${MAX_POTIONS}</span><small>Visszaadja a manád 60%-át.</small></div>
         <button data-act="buymana" ${p.gold >= MANA_POTION_PRICE && p.manaPotions < MAX_POTIONS ? '' : 'disabled'}>${MANA_POTION_PRICE} arany</button></div>
       <button class="wide" data-act="sellcommon" ${commons.length ? '' : 'disabled'}>Minden közönséges (fehér) tárgy eladása${commons.length ? ` (${commons.length} db · ${cg} arany)` : ''}</button>
       <p class="note left">${note || '„Jó vasat adok jó aranyért. A felesleges csecsebecséidet is megveszem.”'}</p>
@@ -626,13 +745,14 @@ function epilogueStats() {
 
 function tplStory() {
   const S = STORY[story.id], last = story.page >= S.pages.length - 1;
+  const page = esc(S.pages[story.page]).replace('{társ}', `${compInfo().name}, ${compInfo().title}`);
   if (S.epilogue) {
     const card = S.cards[story.page];
     return `<div class="title story epi" data-page="${story.page}">
     <div class="sigil sigil-${card.sigil}"><i></i><i></i><i></i><i></i></div>
     <p class="eyebrow">${S.eyebrow} · ${story.page + 1} / ${S.pages.length}</p>
     <h2>${card.title}</h2>
-    <p class="storytext">${esc(S.pages[story.page])}</p>
+    <p class="storytext">${page}</p>
     ${last ? epilogueStats() : ''}
     <div class="menu"><button data-act="storynext">${last ? S.button : 'Tovább'}</button></div>
     <p class="epidots">${S.cards.map((_, i) => `<i class="${i === story.page ? 'on' : ''}"></i>`).join('')}</p>
@@ -641,7 +761,7 @@ function tplStory() {
   return `<div class="title story">
     <p class="eyebrow">${S.eyebrow} · ${story.page + 1} / ${S.pages.length}</p>
     <h2>${S.title}</h2>
-    <p class="storytext">${esc(S.pages[story.page])}</p>
+    <p class="storytext">${page}</p>
     <div class="menu">
       <button data-act="storynext">${last ? S.button : 'Tovább'}</button>
       ${last ? '' : '<button class="ghost" data-act="close">Átugrás</button>'}
@@ -649,7 +769,7 @@ function tplStory() {
   </div>`;
 }
 
-const TPL = { stats: tplStats, spells: tplSpells, equip: tplEquip, pause: tplPause, title: tplTitle, death: tplDeath, quests: tplQuests, pet: tplPet, petshop: tplPetshop, dialog: tplDialog, shop: tplShop, story: tplStory, waypoint: tplWaypoint, riftgate: tplRiftgate };
+const TPL = { stats: tplStats, spells: tplSpells, equip: tplEquip, pause: tplPause, title: tplTitle, death: tplDeath, quests: tplQuests, pet: tplPet, petshop: tplPetshop, guild: tplGuild, dialog: tplDialog, shop: tplShop, story: tplStory, waypoint: tplWaypoint, riftgate: tplRiftgate };
 
 function render() {
   if (!current) return;
@@ -660,6 +780,34 @@ function render() {
   const ns = panel.querySelector('.scroll');
   if (ns) ns.scrollTop = top;
   refreshTopbar();
+  if (!portraitRaf && panel.querySelector('canvas[data-guild]')) portraitRaf = requestAnimationFrame(paintPortraits);
+}
+
+const STILL_COMP = { face: -1, moving: false, ph: 0, bite: 0 };
+
+/** Animate the procedural portraits (hero and companion) of the open menu. */
+function paintPortraits(ts) {
+  portraitRaf = 0;
+  const list = current ? panel.querySelectorAll('canvas[data-guild]') : [];
+  if (!list.length) return;
+  const t = ts / 1000;
+  for (const cv of list) {
+    const c = cv.getContext('2d'), w = cv.width, h = cv.height, id = cv.dataset.guild, g = GUILDS[id];
+    c.clearRect(0, 0, w, h);
+    const gr = c.createRadialGradient(w / 2, h * 0.6, 8, w / 2, h * 0.6, w * 0.7);
+    gr.addColorStop(0, `rgba(${g.rgb[2]},0.5)`); gr.addColorStop(1, 'rgba(8,6,10,0)');
+    c.fillStyle = gr; c.fillRect(0, 0, w, h);
+    if (cv.dataset.only === 'comp') {
+      const sc = h / (22 - COMPS[g.comp].top);
+      c.save(); c.translate(w * 0.5, h * 0.9); c.scale(sc, sc); drawCompSprite(c, g.comp, STILL_COMP, t); c.restore();
+      continue;
+    }
+    const sc = h / 120, both = !!cv.dataset.comp;
+    // the chooser shows the hero mid-cast every few seconds, so the rune vortex is seen
+    drawHeroPortrait(c, id, w * (both ? 0.36 : 0.5), h * 0.92, sc, t, both && t % 5 > 2.6);
+    if (both) { c.save(); c.translate(w * 0.77, h * 0.92); c.scale(sc * 0.82, sc * 0.82); drawCompSprite(c, g.comp, STILL_COMP, t); c.restore(); }
+  }
+  portraitRaf = requestAnimationFrame(paintPortraits);
 }
 
 // ---------- actions ----------
@@ -745,12 +893,31 @@ function onClick(e) {
       story.page++;
       break;
     case 'petbuy':
-      if (buyPet(b.dataset.id)) { openMenu('pet'); return; }
+      if (buyPet(b.dataset.id)) { openMenu('pet', 'pet'); return; }
       break;
     case 'petswitch': setActivePet(b.dataset.id); sfx('item'); break;
     case 'petstat': if (upgradeStat(b.dataset.k)) sfx('item'); break;
     case 'petskill': if (upgradeSkill(b.dataset.k)) sfx('level'); break;
     case 'petauto': G.pet.auto = !G.pet.auto; break;
+    case 'pettab': petTab = b.dataset.id; break;
+    case 'compstat': if (upgradeComp(b.dataset.k)) sfx('item'); break;
+    case 'compauto': compData().auto = !compData().auto; break;
+    case 'guildsel': guildSel = b.dataset.id; { const sc = panel.querySelector('.scroll'); if (sc) sc.scrollTop = 0; } break;
+    case 'guildpick': {
+      // the oath: guild look, bonus, spells and the starter companion all take effect at once
+      G.flags.guild = guildSel;
+      applyGuildSpells();
+      recalc(p);
+      p.hp = p.d.maxHp; p.mana = p.d.maxMana;
+      spawnComp();
+      sfx('level');
+      saveGame();
+      const g = guild(), C = compInfo();
+      if (!G.flags.introSeen) { openMenu('story', 'intro'); return; }
+      closeMenu();
+      banner(g.name, `${C.name}, ${C.title} melléd szegődött`, 4.5, g.color);
+      return;
+    }
     case 'debug': G.settings.debug = !G.settings.debug; break;
     case 'cheat':
       p.gold += 1000;
@@ -843,6 +1010,6 @@ function onClick(e) {
     default: break;
   }
   if (current && current !== 'title' && current !== 'death') saveGame();
-  if (current === 'pet' && !G.pet.active) { closeMenu(); return; }
+  if (current === 'pet' && !G.pet.active && !hasGuild()) { closeMenu(); return; }
   render();
 }

@@ -95,7 +95,7 @@ export function updateDrops(dt) {
       } else if (d.kind === 'potion') {
         if (p.potions < 9) { p.potions++; addText(p.x, p.y - 66, '+1 ital', '#ff8a8a', 14); sfx('potion'); taken = true; }
       } else if (d.kind === 'manapotion') {
-        if (p.manaPotions < 9) { p.manaPotions++; addText(p.x, p.y - 66, '+1 mana ital', '#8ab4ff', 14); sfx('potion'); taken = true; }
+        if (p.manaPotions < 9) { p.manaPotions++; addText(p.x, p.y - 66, '+1 manaital', '#8ab4ff', 14); sfx('potion'); taken = true; }
       } else if (d.kind === 'rune') {
         addRune(d.data.k, d.data.lv);
         addText(p.x, p.y - 70, runeName(d.data), RUNES[d.data.k].color, 14);

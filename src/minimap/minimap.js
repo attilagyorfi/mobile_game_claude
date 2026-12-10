@@ -201,6 +201,8 @@ export function drawMinimap(ctx, R, time) {
   }
   const pet = G.petEnt;
   if (pet && pet.hp > 0) dot(ctx, tx(pet.x), ty(pet.y), 2 * s, '#7fe0c0');
+  const comp = G.compEnt;
+  if (comp && comp.hp > 0) dot(ctx, tx(comp.x), ty(comp.y), 2 * s, '#ffd08a');
   // quest target, pinned to the rim when it is outside the window
   const qt = questTarget();
   if (qt) {

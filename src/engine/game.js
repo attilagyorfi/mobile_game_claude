@@ -9,13 +9,15 @@ import { initWorld, world, areas, setArea, zoneAt, surfaceOf, drawGround, drawPr
 import { STORY } from '../story/story.js';
 import { createPlayer, updatePlayer, respawnPlayer } from '../player/player.js';
 import { drawPlayer } from '../player/playerRender.js';
-import { updateSpells, drawSpellGround, drawSpellAir, clearSpells } from '../spells/spells.js';
+import { updateSpells, drawSpellGround, drawSpellAir, clearSpells, applyGuildSpells } from '../spells/spells.js';
 import { updateEnemies, updateProjectiles, drawEnemy, drawEnemyGround, drawProjectile } from '../enemies/enemies.js';
 import { populateArea, updateSpawns } from '../enemies/spawns.js';
 import { updateDrops, drawDrop } from '../loot/drops.js';
 import { drawChest } from '../chests/chests.js';
 import { drawNpc } from '../npcs/npcs.js';
 import { spawnPet, updatePet, drawPet, drawPetGlow, petToPlayer } from '../pet/pet.js';
+import { spawnComp, updateComp, drawComp, drawCompGlow, compToPlayer } from '../guild/companion.js';
+import { hasGuild, guild } from '../guild/guilds.js';
 import { initFog, revealFog } from '../minimap/minimap.js';
 import { questEvent } from '../quests/quests.js';
 import { drawHUD } from '../ui/hud.js';
@@ -79,7 +81,8 @@ function startGame(saved) {
   G.flags = saved ? saved.flags : {};
   G.chestsOpened = saved ? saved.chestsOpened : {};
   G.riftsClosed = saved ? saved.riftsClosed : {};
-  G.pet = saved ? saved.pet : { active: null, owned: {}, auto: true };
+  G.pet = saved ? saved.pet : { active: null, owned: {}, auto: true, comp: { up: { atk: 0, hp: 0, spd: 0 }, auto: true } };
+  applyGuildSpells();
   G.run = saved ? saved.run : { kills: 0, bossKills: 0, deaths: 0, elites: 0 };
   if (saved) { G.settings.debug = saved.settings.debug; G.settings.trackerHidden = saved.settings.trackerHidden; if (!G.settings.soundTouched) applySound(saved.settings); }
   else { G.settings.debug = false; G.settings.trackerHidden = false; }
@@ -96,12 +99,15 @@ function startGame(saved) {
   G.player = createPlayer(saved ? saved.player : null);
   G.player.x = world.start.x; G.player.y = world.start.y;
   spawnPet();
+  spawnComp();
   G.zone = '';
   revealFog(G.player.x, G.player.y);
   snapCamera();
   closeMenu();
   G.mode = 'play';
-  if (!G.flags.introSeen) openMenu('story', 'intro');
+  // a new hero (or a save from before the guilds) first swears to one of the five orders
+  if (!hasGuild()) openMenu('guild');
+  else if (!G.flags.introSeen) openMenu('story', 'intro');
   else if (saved && saved.migrated) banner('Üdv újra a pusztán', 'A régi mentésed betöltve – Aldrik a Menedéktáborban vár', 4.5);
 }
 
@@ -126,6 +132,7 @@ function switchArea(to, x, y) {
   else if (!world.populated) { populateArea(); world.populated = true; }
   p.x = x; p.y = y; p.dashT = 0; p.cast = null; p.iframes = 1;
   petToPlayer();
+  compToPlayer();
   G.zone = '';
   G.interact = null;
   revealFog(p.x, p.y);
@@ -152,6 +159,7 @@ function respawn() {
   clearSpells(); clearHazards();
   respawnPlayer();
   petToPlayer();
+  compToPlayer();
   snapCamera();
   closeMenu();
   banner(world.zones[0].name, 'A tűz mellett tértél magadhoz', 3);
@@ -190,14 +198,14 @@ export function initGame() {
     newGame: () => { clearSave(); startGame(null); saveGame(); },
     continueGame: () => startGame(loadGame()),
     respawn,
-    toTitle: () => { G.boss = null; G.petEnt = null; openMenu('title'); },
+    toTitle: () => { G.boss = null; G.petEnt = null; G.compEnt = null; openMenu('title'); },
   });
   input.onKey = (code) => {
     if (code === 'KeyM' || (code === 'Escape' && G.mode === 'map')) { toggleMap(); return; }
     const map = { KeyC: 'stats', KeyK: 'spells', KeyB: 'spells', KeyI: 'equip', KeyJ: 'quests', KeyT: 'pet', Escape: 'pause', KeyP: 'pause' };
     if (!map[code]) return;
     if (G.mode === 'play' && !G.fade) openMenu(map[code]);
-    else if (G.mode === 'menu' && currentMenu() !== 'story' && (code === 'Escape' || currentMenu() === map[code])) closeMenu();
+    else if (G.mode === 'menu' && currentMenu() !== 'story' && currentMenu() !== 'guild' && (code === 'Escape' || currentMenu() === map[code])) closeMenu();
   };
   input.onTap = (what) => {
     if (what === 'map' || what === 'mapclose') { sfx('click'); toggleMap(); }
@@ -290,6 +298,7 @@ function update(dt) {
     updateProjectiles(dt);
     updateHazards(dt);
     updatePet(dt);
+    updateComp(dt);
     updateDrops(dt);
     updateSpawns(dt);
     updateInteract();
@@ -357,6 +366,8 @@ function drawDarkness(cx, cy, time) {
     for (const b of G.projectiles) hole(b.x, b.y - 14, 95, 0.55);
     const pet = G.petEnt;
     if (pet && pet.hp > 0) hole(pet.x, pet.y - 18, 150, 0.45);
+    const comp = G.compEnt;
+    if (comp && comp.hp > 0) hole(comp.x, comp.y - 18, 150, 0.45);
     eachFxLight((x, y, r, s) => hole(x, y, r, s));
   }
   ctx.imageSmoothingEnabled = true;
@@ -396,6 +407,7 @@ function render() {
   for (const o of world.chests) if (o.x > x0 - 40 && o.x < x1 + 40 && o.y > y0 - 10 && o.y < y1 + 60) sortList.push({ y: o.y, k: 5, o });
   for (const o of world.npcs) if ((!o.when || o.when(G.flags)) && o.x > x0 - 40 && o.x < x1 + 40 && o.y > y0 - 30 && o.y < y1 + 110) sortList.push({ y: o.y, k: 6, o });
   if (G.petEnt && G.mode !== 'title') sortList.push({ y: G.petEnt.y, k: 7, o: G.petEnt });
+  if (G.compEnt && G.mode !== 'title') sortList.push({ y: G.compEnt.y, k: 8, o: G.compEnt });
   sortList.sort((a, b) => a.y - b.y);
   // soft cast shadows, all falling the same way (lower right)
   if (Q().shadows) {
@@ -416,7 +428,8 @@ function render() {
     else if (it.k === 4) drawPlayer(ctx, it.o, time);
     else if (it.k === 5) drawChest(ctx, it.o, time);
     else if (it.k === 6) drawNpc(ctx, it.o, time);
-    else drawPet(ctx, time);
+    else if (it.k === 7) drawPet(ctx, time);
+    else drawComp(ctx, time);
   }
   drawParticles(ctx, false);
 
@@ -428,8 +441,10 @@ function render() {
 
   ctx.globalCompositeOperation = 'lighter';
   const wg = ctx.createRadialGradient(px, py, 0, px, py, R * 0.55);
-  wg.addColorStop(0, `rgba(255,160,80,${p.flameOn ? 0.16 : 0.09})`);
-  wg.addColorStop(1, 'rgba(255,160,80,0)');
+  // the hero's own light carries the colour of the guild
+  const lightRgb = guild().rgb[0];
+  wg.addColorStop(0, `rgba(${lightRgb},${p.flameOn ? 0.16 : 0.09})`);
+  wg.addColorStop(1, `rgba(${lightRgb},0)`);
   ctx.fillStyle = wg;
   ctx.fillRect(0, 0, w, h);
 
@@ -437,6 +452,7 @@ function render() {
   setWorld();
   drawAreaGlow(ctx, x0, y0, x1, y1);
   drawPetGlow(ctx);
+  drawCompGlow(ctx);
   drawParticles(ctx, true);
   drawFxAir(ctx);
   drawSpellAir(ctx);

@@ -6,6 +6,7 @@ import { emit, burst, drawGlow } from '../engine/particles.js';
 import { spawnEnemy } from '../enemies/enemies.js';
 import { damagePlayer } from '../player/player.js';
 import { damagePet } from '../pet/pet.js';
+import { damageComp } from '../guild/companion.js';
 import { sfx } from '../audio/audio.js';
 
 export const ELITE_HP = 2.5;
@@ -89,6 +90,8 @@ export function updateHazards(dt) {
     if (h.t < h.life) continue;
     if (Math.hypot(p.x - h.x, p.y - h.y) < h.r + p.r * 0.5) damagePlayer(h.dmg, h.x, h.y);
     if (pet && pet.hp > 0 && Math.hypot(pet.x - h.x, pet.y - h.y) < h.r) damagePet(h.dmg * 0.5);
+    const comp = G.compEnt;
+    if (comp && comp.hp > 0 && Math.hypot(comp.x - h.x, comp.y - h.y) < h.r) damageComp(h.dmg * 0.5);
     burst(h.color, h.x, h.y - 8, 30, 340, 0.6, 14, 18, 2.5);
     burst('ember', h.x, h.y - 8, 14, 260, 0.9, 6, 0, 2, 200);
     emit('white', h.x, h.y - 8, 0, 0, 0.2, h.r * 0.7, 0);

@@ -3,6 +3,8 @@ import { clamp } from '../engine/utils.js';
 import { petAura } from '../pet/pet.js';
 import { affixValue } from '../loot/items.js';
 import { runeBonus } from '../crafting/crafting.js';
+import { guildBonus } from '../guild/guilds.js';
+import { compAura } from '../guild/companion.js';
 
 export const STAT_KEYS = ['str', 'int', 'vit', 'dex'];
 export const STAT_INFO = {
@@ -29,21 +31,24 @@ export function recalc(p) {
     vit: p.base.vit + bonus.vit,
     dex: p.base.dex + bonus.dex,
   };
-  const aura = petAura(); // passive bonus of the active companion
+  const aura = petAura(); // passive bonus of the companion bought from Míra
+  const ca = compAura(); // aura of the guild companion
+  const gb = guildBonus(); // starting bonus and passive of the guild
   p.total = t;
   p.bonus = bonus;
   p.d = {
-    maxHp: Math.round(80 + t.vit * 12 + t.str * 3 + p.level * 8 + bonus.hp),
-    hpRegen: 0.6 + t.vit * 0.12 + bonus.hpRegen,
-    maxMana: Math.round(50 + t.int * 8 + p.level * 4 + bonus.mana),
-    manaRegen: 3 + t.int * 0.35 + bonus.manaRegen + aura.manaRegen,
-    spellMult: 1 + t.int * 0.04,
-    dr: clamp(t.str * 0.012 + aura.dr, 0, 0.6),
+    maxHp: Math.round(80 + t.vit * 12 + t.str * 3 + p.level * 8 + bonus.hp + gb.hp),
+    hpRegen: 0.6 + t.vit * 0.12 + bonus.hpRegen + gb.hpRegen + ca.hpRegen,
+    maxMana: Math.round(50 + t.int * 8 + p.level * 4 + bonus.mana + gb.mana),
+    manaRegen: (3 + t.int * 0.35 + bonus.manaRegen + aura.manaRegen + ca.manaRegen) * gb.manaRegenMult,
+    spellMult: (1 + t.int * 0.04) * (1 + gb.spell),
+    dr: clamp(t.str * 0.012 + aura.dr + ca.dr + gb.dr, 0, 0.6),
     knockMult: 1 + t.str * 0.05,
-    speed: (185 + Math.min(t.dex, 60) * 2.2) * (1 + bonus.speed / 100),
-    crit: clamp(0.05 + t.dex * 0.008 + bonus.crit / 100, 0, 0.6),
+    speed: (185 + Math.min(t.dex, 60) * 2.2) * (1 + bonus.speed / 100) * gb.speedMult,
+    crit: clamp(0.05 + t.dex * 0.008 + bonus.crit / 100 + gb.crit + ca.crit, 0, 0.6),
     cdr: clamp(t.dex * 0.01, 0, 0.4),
-    spellBonus: { flame: bonus.flame + aura.fire, lightning: bonus.lightning, frost: bonus.frost, hellfire: bonus.hellfire + aura.fire },
+    spellBonus: { flame: bonus.flame + aura.fire + ca.fire, lightning: bonus.lightning, frost: bonus.frost, hellfire: bonus.hellfire + aura.fire + ca.fire },
+    dashCd: gb.dashCd,
   };
   if (p.hp > p.d.maxHp) p.hp = p.d.maxHp;
   if (p.mana > p.d.maxMana) p.mana = p.d.maxMana;

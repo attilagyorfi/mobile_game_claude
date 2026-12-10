@@ -19,11 +19,11 @@ export const QUESTS = {
     summary: 'Vizsgáld át a Felperzselt Falut, és győzz le 8 démoni felderítőt.',
     offer: [
       'Hát felnőttél, gyermekem. Azon az éjszakán, amikor az égi jel a kunyhónk fölé hullott, megesküdtem, hogy felkészítelek erre a napra.',
-      'A démonok felderítői már a szomszéd falut is felperzselték. Kövesd a kövezett utat északkeletre, nézd meg, mi maradt belőle, és irts ki közülük nyolcat. Tudnunk kell, mit keresnek.',
+      'A démonok felderítői már a szomszéd falut is felperzselték. Kövesd a kövezett utat északkeletre, nézd meg, mi maradt belőle, és vágj le nyolc felderítőt. Tudnunk kell, mit keresnek.',
     ],
     done: [
-      'Nyolc felderítő… és mind ugyanazt a jelet viselte a homlokán. Nem portyáztak, fiam – kerestek valamit.',
-      'A falu mögött áll a rended régi sírkamrája, az Ősi Katakomba. Attól tartok, oda tartottak.',
+      'Nyolc felderítő… és mind ugyanazt a jelet viselte a homlokán. Nem portyáztak, gyermekem – kerestek valamit.',
+      'A falu mögött áll a rended régi sírkamrája, az Ősi Katakomba. Félek, oda igyekeztek.',
     ],
     reward: { xp: 250, gold: 80, item: 'magic' },
     objectives: (c) => [
@@ -36,11 +36,11 @@ export const QUESTS = {
     summary: 'Lépj be az Ősi Katakombába, és szerezd vissza a Törött Máguspecsétet.',
     offer: [
       'Az Ezüstláng Rendje a Katakomba mélyén őrizte a Máguspecsétet – azzal zárták le egykor a világok közti átjárókat.',
-      'A bejárat a falurom mögött nyílik, északkeletre. Győzd le, ami a mélyben őrködik, és hozd el a pecsétet, mielőtt a démonok kezébe kerül.',
+      'A bejárat a falurom mögött nyílik, északkeletre. Győzd le, ami a mélyben őrködik, és hozd el a pecsétet, mielőtt démonkézre jut.',
     ],
     done: [
-      'A pecsét… kettétört, de még van benne erő. Várj. Azt mondod, friss hamu volt a talapzaton, és egy izzó rúna, amit nem te rajzoltál?',
-      'Ezt a rúnát csak a rend beavatottjai ismerik. Egész életedben azt mondtam neked, hogy te vagy az utolsó. Lehet, hogy tévedtem… valaki más is túlélte, és előtted járt ott.',
+      'A pecsét… kettétört, de még van benne erő. Várj. Azt mondod, friss hamu volt a talapzaton, és egy izzó rúna, amelyet nem te róttál?',
+      'Ezt a rúnát csak a rend beavatottjai ismerik. Egész életedben azt mondtam, te vagy az utolsó. Meglehet, tévedtem… valaki más is túlélte, és előtted járt ott.',
     ],
     reward: { xp: 500, gold: 150, item: 'rare' },
     objectives: (c) => [
@@ -51,9 +51,9 @@ export const QUESTS = {
   },
   m3: {
     main: true, giver: 'aldrik', req: 'm2', name: 'Repedések a Világban',
-    summary: 'Zárd le a 3 pulzáló dimenziórepedést, és győzd le a Hasadék Barlangjának őrzőjét.',
+    summary: 'Zárd le a 3 lüktető dimenziórepedést, és győzd le a Hasadék Barlangjának őrzőjét.',
     offer: [
-      'A pecsét fele is elég ahhoz, hogy összevarrd vele a világ sebeit. Három repedés pulzál a pusztán: egy a kráterben keleten, egy a Halott Erdő mélyén, egy pedig a déli síkon.',
+      'A pecsét fele is elég ahhoz, hogy összevarrd vele a világ sebeit. Három repedés lüktet a pusztán: egy a kráterben keleten, egy a Halott Erdő mélyén, egy pedig a déli síkon.',
       'Zárd le mindet, aztán keresd meg a Hasadék Barlangját a kráter mellett. Ami ott őrködik, az táplálja őket.',
     ],
     done: [
@@ -71,11 +71,11 @@ export const QUESTS = {
     summary: 'Menj el a Rituális Tisztásra, és győzd le Malakort, a Dimenzió Hírnökét.',
     offer: [
       'A neve Malakor. A felderítők őt szolgálják, a repedéseket ő tépte fel. A puszta legtávolabbi sarkában, az ősi kőkörben várja, hogy megnyíljon a kapu.',
-      'Nem küldenélek oda, ha lenne más. De az égi jel téged választott. Menj északkeletre, és vess véget neki.',
+      'Nem küldenélek oda, ha volna más. De az égi jel téged választott. Menj északkeletre, és végezz vele.',
     ],
     done: [
       'Megtetted. Malakor elbukott… de hallottam, amit a szél idáig hozott: csak hírnök volt. Az igazi úr túl van a dimenziókon, és most már tud rólad.',
-      'Pihenj, erősödj, és tartsd magad mellett a társadat. A másik varázsló is ott van valahol. Ha eljön az idő, a repedéseken túl kell folytatnunk.',
+      'Pihenj, erősödj, és tartsd magad mellett a társadat. A másik varázsló is ott jár valahol. Ha eljön az idő, a repedéseken túl folytatjuk.',
     ],
     reward: { xp: 1500, gold: 500, item: 'rare', item2: 'rare' },
     objectives: (c) => [
@@ -90,7 +90,7 @@ export const QUESTS = {
       'Amikor a falu égett, mindent hátrahagytam. A kalapácsomat is – apámé volt, meg az ő apjáé. Egy vaspántos ládába zártam a műhely mögött, a falu északkeleti szélén.',
       'Ha arra jársz, hozd el nekem. Kalapács nélkül a kovács csak egy nagydarab ember a tűz mellett.',
     ],
-    done: ['Ez az! Érzed a súlyát? Ezzel még a démonvasat is megformálom. Fogd, ez a tiéd – tisztességes munka tisztességes árat érdemel.'],
+    done: ['Ez az! Érzed a súlyát? Ezzel még a démonvasat is megverem. Fogd, ez a tiéd – tisztes munkának tisztes ár jár.'],
     reward: { xp: 300, gold: 120, item: 'magic' },
     objectives: () => [{ t: 'Találd meg a kovácskalapácsot a falurom ládájában', ok: !!G.flags.hammer }],
   },
@@ -98,10 +98,10 @@ export const QUESTS = {
     giver: 'kovacs', req: 'k1', name: 'Elitvadászat',
     summary: 'Vadássz le 5 elit szörnyet a pusztán vagy a barlangokban.',
     offer: [
-      'A legjobb pengéhez a legerősebb szörnyek csontja kell. Tudod, azoké, amelyek körül aranyos-lila fény izzik.',
+      'A legjobb pengéhez a legerősebb szörnyek csontja kell. Tudod, azoké, amelyek körül arany-lila fény izzik.',
       'Ejts el közülük ötöt, és olyat kovácsolok neked, amilyet még nem láttál.',
     ],
-    done: ['Öt elit… a tábor biztonságosabb lett tőled. Ahogy ígértem: ez a darab a legjobb munkám.'],
+    done: ['Öt elit… Nyugodtabban alszik tőled a tábor. Ahogy ígértem: ez a darab a legjobb munkám.'],
     reward: { xp: 450, gold: 200, item: 'rare' },
     objectives: (c) => [{ t: `Elit szörnyek levadászva: ${Math.min(c.elites || 0, 5)}/5`, ok: (c.elites || 0) >= 5 }],
   },
@@ -109,10 +109,10 @@ export const QUESTS = {
     giver: 'mira', minLevel: 10, name: 'Elveszett Lényesszencia',
     summary: 'Gyűjts 5 lényesszenciát az erősebb (4. szint feletti) szörnyektől.',
     offer: [
-      'A démonok elnyelik a varázslények esszenciáját. Ha visszaszerzed, a társad erősebbé válhat tőle.',
+      'A démonok elnyelik a varázslények esszenciáját. Ha visszaszerzed, a társad megerősödhet tőle.',
       'Az erdő, a kráter és a barlangok szörnyei hordozzák. Hozz nekem ötöt.',
     ],
-    done: ['Gyönyörű… még meleg. Tessék: a társad egy plusz fejlesztési pontot kap tőlem.'],
+    done: ['Gyönyörű… még meleg. Nesze: a társad kap tőlem még egy fejlesztési pontot.'],
     reward: { xp: 300, gold: 100, petPoint: 1 },
     objectives: (c) => [{ t: `Lényesszencia: ${Math.min(c.ess || 0, 5)}/5`, ok: (c.ess || 0) >= 5 }],
   },
@@ -148,7 +148,7 @@ export function rewardLines(id) {
   const r = QUESTS[id].reward, out = [`${r.xp} XP`, `${r.gold} arany`];
   if (r.item) out.push(`${RARITY[r.item].name} tárgy`);
   if (r.item2) out.push(`${RARITY[r.item2].name} tárgy`);
-  if (r.petPoint) out.push('+1 varázsállat-fejlesztési pont');
+  if (r.petPoint) out.push('+1 fejlesztési pont a társadnak');
   if (r.legendary) out.push(r.ancient ? 'Ősi Legendás tárgy' : 'Legendás tárgy');
   if (r.text) out.push(...r.text);
   return out;

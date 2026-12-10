@@ -3,11 +3,18 @@
 // marked enemy with a different element detonates a combo.
 import { G, addText, shake } from '../engine/state.js';
 import { TAU, rand } from '../engine/utils.js';
-import { emit, burst, drawGlow } from '../engine/particles.js';
+import { emit as emitRaw, burst as burstRaw, drawGlow as glowRaw } from '../engine/particles.js';
 import { addRing, addLight, addDecal } from '../fx/fx.js';
 import { damageEnemy } from '../enemies/enemies.js';
 import { hasLeg } from '../legendaries/legendaries.js';
 import { sfx } from '../audio/audio.js';
+import { guild, gk, COMBO_MULT } from '../guild/guilds.js';
+
+// particles and strokes follow the guild's palette, like the spells themselves
+const emit = (k, x, y, vx, vy, life, size, grow, drag, grav, alpha) => emitRaw(gk(k), x, y, vx, vy, life, size, grow, drag, grav, alpha);
+const burst = (k, x, y, n, speed, life, size, grow, drag, grav) => burstRaw(gk(k), x, y, n, speed, life, size, grow, drag, grav);
+const drawGlow = (ctx, k, x, y, size, alpha) => glowRaw(ctx, gk(k), x, y, size, alpha);
+const rgb = (i) => guild().rgb[i];
 
 export const ELEMENT = { flame: 'fire', hellfire: 'fire', frost: 'frost', lightning: 'shock' };
 export const MARK_TIME = 3;
@@ -15,11 +22,9 @@ export const SHOCK_BONUS = 0.2; // shocked enemies take +20% damage
 export const VULN_BONUS = 0.25; // plasma: lowered defence
 const GLOW = { fire: 'fire', frost: 'frost', shock: 'spark' };
 
-const COMBOS = {
-  'fire+frost': { name: 'GŐZROBBANÁS!', color: '#ffe2c4', run: steam },
-  'frost+shock': { name: 'SZILÁNK-SOKK!', color: '#bfeaff', run: shards },
-  'fire+shock': { name: 'PLAZMAKISÜLÉS!', color: '#e6b0ff', run: plasma },
-};
+// The three reactions are the same in every guild (blast / shatter / sunder);
+// the guild only names and colours them. Damage: base x COMBO_MULT of the slot.
+const COMBOS = { 'fire+frost': steam, 'frost+shock': shards, 'fire+shock': plasma };
 
 const comboBase = () => {
   const p = G.player;
@@ -31,15 +36,15 @@ function steam(e, base) {
     if (o.dead) continue;
     const d = Math.hypot(o.x - e.x, o.y - e.y);
     if (d > 150 + o.r) continue;
-    damageEnemy(o, base * 1.25, { raw: true, knock: 280, angle: o === e ? rand(0, TAU) : Math.atan2(o.y - e.y, o.x - e.x) });
+    damageEnemy(o, base * COMBO_MULT['fire+frost'], { raw: true, knock: 280, angle: o === e ? rand(0, TAU) : Math.atan2(o.y - e.y, o.x - e.x) });
   }
   burst('white', e.x, e.y - 20, 26, 300, 0.7, 16, 30, 2.5, -60);
   burst('fire', e.x, e.y - 20, 18, 260, 0.5, 12, 14, 3);
   burst('dust', e.x, e.y - 14, 14, 150, 1.1, 20, 34, 1.5, -40);
   emit('white', e.x, e.y - 20, 0, 0, 0.22, 110, 0);
   // scalding cloud: a white shock front, a slower steam ring and billowing vapour
-  addRing(e.x, e.y, 20, 175, 0.4, '255,240,220', 10);
-  addRing(e.x, e.y - 20, 10, 120, 0.6, '255,170,110', 5, false);
+  addRing(e.x, e.y, 20, 175, 0.4, rgb(1), 10);
+  addRing(e.x, e.y - 20, 10, 120, 0.6, rgb(0), 5, false);
   for (let i = 0; i < 12; i++) { const a = (i / 12) * TAU; emit('white', e.x + Math.cos(a) * 40, e.y - 16 + Math.sin(a) * 34, Math.cos(a) * 130, Math.sin(a) * 110 - 70, 0.9, 16, 44, 2, 0, 0.35); }
   addDecal('scorch', e.x, e.y, 70, 3);
   addLight(e.x, e.y - 20, 360, 0.5, 0.95);
@@ -52,16 +57,16 @@ function shards(e, base) {
     const dx = o.x - e.x, dy = o.y - e.y, d = Math.hypot(dx, dy);
     if (d > 215 + o.r) continue;
     // guaranteed critical hit
-    damageEnemy(o, base * 0.9 * 1.8, { raw: true, crit: true, knock: 90, angle: Math.atan2(dy, dx) });
+    damageEnemy(o, base * COMBO_MULT['frost+shock'], { raw: true, crit: true, knock: 90, angle: Math.atan2(dy, dx) });
     if (o !== e) for (let i = 1; i <= 5; i++) emit('frost', e.x + (dx * i) / 5, e.y - 20 + (dy * i) / 5, 0, 0, 0.3, 7, -12);
   }
   for (let i = 0; i < 16; i++) { const a = (i / 16) * TAU; emit('frost', e.x, e.y - 20, Math.cos(a) * 420, Math.sin(a) * 420, 0.35, 8, 0, 2); }
   burst('spark', e.x, e.y - 20, 14, 220, 0.4, 7);
   // shattering ice: long shards flung outwards, a frozen scar and a cold flash
   for (let i = 0; i < 10; i++) { const a = rand(0, TAU), sp = rand(300, 560); emit('white', e.x, e.y - 20, Math.cos(a) * sp, Math.sin(a) * sp, 0.3, rand(3, 5), 0, 2.5); }
-  addRing(e.x, e.y, 16, 225, 0.38, '190,235,255', 7);
+  addRing(e.x, e.y, 16, 225, 0.38, rgb(0), 7);
   addRing(e.x, e.y - 20, 8, 90, 0.3, '255,255,255', 3, false);
-  addDecal('frost', e.x, e.y, 120, 2.6);
+  addDecal('frost', e.x, e.y, 120, 2.6, guild().rgb);
   addLight(e.x, e.y - 20, 340, 0.4, 0.9);
 }
 
@@ -71,7 +76,7 @@ function plasma(e, base) {
     if (o.dead) continue;
     if (Math.hypot(o.x - e.x, o.y - e.y) > 135 + o.r) continue;
     o.vulnUntil = G.time + 5;
-    damageEnemy(o, base, { raw: true, knock: 60, angle: Math.atan2(o.y - e.y, o.x - e.x) });
+    damageEnemy(o, base * COMBO_MULT['fire+shock'], { raw: true, knock: 60, angle: Math.atan2(o.y - e.y, o.x - e.x) });
   }
   const mana = Math.round(p.d.maxMana * 0.08);
   p.mana = Math.min(p.d.maxMana, p.mana + mana);
@@ -80,7 +85,7 @@ function plasma(e, base) {
   burst('gold', e.x, e.y - 20, 16, 240, 0.5, 8, 0, 2.5);
   emit('dark', e.x, e.y - 20, 0, 0, 0.25, 100, 0);
   // plasma discharge: a collapsing violet ring, a golden burst and arcs crawling outwards
-  addRing(e.x, e.y - 20, 150, 12, 0.32, '220,150,255', 6, false);
+  addRing(e.x, e.y - 20, 150, 12, 0.32, rgb(0), 6, false);
   addRing(e.x, e.y, 14, 150, 0.45, '255,215,130', 7);
   for (let i = 0; i < 7; i++) {
     let a = (i / 7) * TAU + rand(-0.3, 0.3), x = e.x, y = e.y - 20;
@@ -101,7 +106,7 @@ export function elementHit(e, spell) {
   for (const k in mk) if (k !== el && mk[k] > now) other = k;
   if (other && (e.comboCd || 0) <= now) {
     const key = [el, other].sort().join('+');
-    const C = COMBOS[key];
+    const C = guild().combos[key];
     mk.fire = mk.frost = mk.shock = 0;
     e.comboCd = now + 1.2;
     addText(e.x, e.y - e.h - 26, C.name, C.color, 17, true);
@@ -110,7 +115,7 @@ export function elementHit(e, spell) {
     G.flash = Math.max(G.flash, 0.16);
     shake(8);
     sfx('combo');
-    C.run(e, comboBase());
+    COMBOS[key](e, comboBase());
     if (G.hooks.haptic) G.hooks.haptic('combo');
     if (G.hooks.onCombo) G.hooks.onCombo(key);
     return;

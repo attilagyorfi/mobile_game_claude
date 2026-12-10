@@ -12,11 +12,11 @@ import { sfx } from '../audio/audio.js';
 export const NPCS = {
   aldrik: {
     name: 'Aldrik', title: 'a Nevelőatya', color: '#e3c27a',
-    greet: ['A tűz mellett mindig van helyed, gyermekem. Miben segíthetek?'],
+    greet: ['A tűznél mindig akad helyed, gyermekem. Mi járatban vagy?'],
     lore: [
       { label: 'Mesélj az Ezüstláng Rendjéről', text: [
         'A rend varázslói négy karral születtek – két kéz a tűznek, kettő a viharnak. Ők őrizték a világok közti átjárókat.',
-        'Egyetlen éjszaka alatt vesztek oda. Csak téged találtalak meg a hamuban, az égi jel fénye alatt. Legalábbis… mindig így hittem.',
+        'Egyetlen éjszaka alatt vesztek oda mind. Csak téged találtalak a hamuban, az égi jel fényénél. Legalábbis… mindig így hittem.',
       ] },
       { label: 'Mi történt a királysággal?', text: [
         'Előbb a csillagok hunytak ki észak felől. Aztán jöttek a felderítők, a nyomukban a holtak, és a föld megrepedt a lábunk alatt.',
@@ -26,20 +26,20 @@ export const NPCS = {
   },
   mira: {
     name: 'Míra', title: 'a Bestiaőrző', color: '#8fe0a0',
-    greet: ['Csitt… megijeszted a kicsiket. Á, te vagy az, kiválasztott. A lényeim már megérezték a közeledtedet.'],
+    greet: ['Csitt, még megriasztod a kicsiket! Á, csak te vagy az, kiválasztott. A lényeim már rég kiszagoltak.'],
     lore: [
       { label: 'Miféle lényeket őrzöl?', text: [
-        'Hármat, akik túlélték a rend bukását. A Parázsfarkas lángot tép az ellenségbe, a Rúnabagoly messziről lő és a manádat táplálja, a Kőgólem pedig magára vonja a csapásokat.',
-        'Egyszerre csak egy tart veled, de bármikor válthatsz köztük. Ha harcban elesik, negyed perc múlva visszatér hozzád.',
+        'Hármat, amely túlélte a rend bukását. A Parázsfarkas lánggal mar az ellenségbe, a Rúnabagoly messziről lő, és a manádat táplálja, a Kőgólem pedig magára vonja a csapásokat.',
+        'Egyszerre csak egy tart veled, de bármikor válthatsz köztük. Ha elhullik a harcban, negyed perc múlva visszatér hozzád.',
       ] },
     ],
   },
   kovacs: {
     name: 'Alamahn', title: 'a Kovács', color: '#ffb070',
-    greet: ['Hé, négykezű! Ha ital kell vagy eladnál valamit, jó helyen jársz. A vas türelmes, de a démon nem az.'],
+    greet: ['Hé, négykezű! Ital kell, vagy eladnál valamit? Jó helyen jársz. A vas türelmes. A démon nem.'],
     lore: [
       { label: 'Hogy kerültél a táborba?', text: [
-        'A felperzselt faluban volt a műhelyem. Mire a harangot félreverték, már égett a tető.',
+        'A Felperzselt Faluban állt a műhelyem. Mire a harangot félreverték, már égett a tető.',
         'Aldrik fogadott be. Azóta itt kalapálok – már amikor van mivel.',
       ] },
     ],
@@ -50,10 +50,10 @@ export const NPCS = {
     lore: [
       { label: 'Hogyan élted túl a rend bukását?', text: [
         'Tízéves voltam. Amikor a szentély fala megrepedt, nem a lángok felé futottam, hanem a repedésbe. Húsz évig éltem a két világ közti árnyékban.',
-        'Ott nincs éjjel és nappal, csak az Űr suttogása. Megtanultam hallgatni rá anélkül, hogy felelnék neki. Te vagy az első élő négykezű, akit azóta látok.',
+        'Ott nincs se éjjel, se nappal, csak az Űr suttogása. Megtanultam hallani úgy, hogy ne feleljek neki. Te vagy az első élő négykezű, akit azóta látok.',
       ] },
       { label: 'Mi az az Űr?', text: [
-        'Nem démon és nem isten. Egy éhség, amelynek neve van: Xar’Thul. A rend egykor bezárta a világok közé – az égi jel, amely alatt születtél, a zár utolsó szikrája volt.',
+        'Se nem démon, se nem isten. Éhség, amelynek neve van: Xar\'Thul. A rend egykor bezárta a világok közé – az égi jel, amely alatt születtél, a zár utolsó szikrája volt.',
         'Malakor a hírnöke volt, Vorgath a hadura. Ő maga pedig már itt ül valahol a királyság szívében.',
       ] },
     ],
@@ -71,8 +71,8 @@ export function dialogFor(id) {
     return {
       text: [
         'Állj. …Négy kéz. Hát igaz, amit a Katakomba hamuja súgott: nem én vagyok az utolsó.',
-        'A nevem Vaelen. A rend Árnyékmágusnak nevelt volna, ha marad, aki neveljen. A pecsétet kerestem, amit te vittél el – és jól tetted, nálad jobb helyen van.',
-        'Az Őr, akit legyőztél, a mesterem volt valaha. Köszönöm, hogy nyugalmat adtál neki. Menj vissza a táborotokba; követlek. Sok mindent kell elmondanom arról, ami a ködön túl vár.',
+        'A nevem Vaelen. A rend Árnyékmágusnak nevelt volna, ha marad, aki neveljen. A pecsétet kerestem, amelyet te vittél el – jól tetted, nálad jobb helyen van.',
+        'Az Őr, akit legyőztél, a mesterem volt valaha. Köszönöm, hogy nyugalmat adtál neki. Menj vissza a táborotokba, követlek. Sok mindent el kell mondanom arról, ami a ködön túl vár.',
       ],
       options: [{ label: 'A táborban találkozunk', run: () => { G.flags.vaelenMet = true; sfx('quest'); questEvent('talk', 'vaelen'); saveGame(); return null; } }],
     };
@@ -88,7 +88,7 @@ export function dialogFor(id) {
       } else if (s === 'available') {
         options.push({ label: `! Új küldetés: ${Q.name}`, cls: 'quest', run: () => ({
           text: Q.offer, rewards: rewardLines(q),
-          options: [{ label: 'Elfogadom', run: () => { acceptQuest(q); return null; } }, { label: 'Még nem', cls: 'ghost', run: root }],
+          options: [{ label: 'Vállalom', run: () => { acceptQuest(q); return null; } }, { label: 'Még nem', cls: 'ghost', run: root }],
         }) });
       } else if (s === 'active') {
         options.push({ label: `${Q.name} (folyamatban)`, run: () => ({ text: [Q.summary, ...questObjectives(q).map((o) => `${o.ok ? '✔' : '•'} ${o.t}`)], options: [{ label: 'Vissza', run: root }] }) });
@@ -96,7 +96,7 @@ export function dialogFor(id) {
     }
     if (id === 'mira') {
       options.push({ label: 'Varázsállatok', run: () => (G.player.level >= PET_MIN_LEVEL ? 'petshop' : {
-        text: [`A lényeim még nem bíznak benned eléggé. Térj vissza, ha elérted a ${PET_MIN_LEVEL}. szintet – addig figyelni fognak.`, `(Jelenlegi szinted: ${G.player.level}.)`],
+        text: [`A lényeim még nem bíznak benned. Gyere vissza, ha elérted a ${PET_MIN_LEVEL}. szintet – addig rajtad tartják a szemüket.`, `(Mostani szinted: ${G.player.level}.)`],
         options: [{ label: 'Vissza', run: root }],
       }) });
     }
@@ -104,18 +104,18 @@ export function dialogFor(id) {
     if (id === 'vaelen') {
       const cost = respecCost();
       options.push({ label: `Újraosztás: tulajdonság- és képességpontok visszaadása (${cost} arany)`, run: () => ({
-        text: ['Az árnyékban megtanultam elfelejteni, amit a kezem tud. Ha kéred, a tiédet is megtanítom rá: minden elosztott pontodat visszakapod, és újra eloszthatod őket.', `Ára: ${cost} arany. (Aranyad: ${G.player.gold})`],
+        text: ['Az árnyékban megtanultam elfelejteni, amit a kezem tud. Ha kéred, a tiédet is megtanítom rá: minden elosztott pontodat visszakapod, és újra kioszthatod őket.', `Ára: ${cost} arany. (Aranyad: ${G.player.gold})`],
         options: [
-          { label: G.player.gold >= cost ? 'Legyen – osszuk újra' : 'Nincs elég aranyad', cls: G.player.gold >= cost ? 'quest' : 'ghost', run: () => (respec() ? { text: ['Kész. A négy kezed újra tiszta lap – oszd el bölcsen a pontjaidat a Karakterlapon és a Varázskönyvben.'], options: [{ label: 'Köszönöm', run: root }] } : root()) },
+          { label: G.player.gold >= cost ? 'Legyen – osszuk újra' : 'Nincs elég aranyad', cls: G.player.gold >= cost ? 'quest' : 'ghost', run: () => (respec() ? { text: ['Megvan. Négy kezed megint tiszta lap – oszd el bölcsen a pontjaidat a Karakterlapon és a Varázskönyvben.'], options: [{ label: 'Köszönöm', run: root }] } : root()) },
           { label: 'Még nem', cls: 'ghost', run: root },
         ],
       }) });
     }
     for (const l of N.lore) options.push({ label: l.label, run: () => ({ text: l.text, options: [{ label: 'Vissza', run: root }] }) });
-    options.push({ label: 'Viszlát', cls: 'ghost', run: () => null });
+    options.push({ label: 'Ég veled', cls: 'ghost', run: () => null });
     let text = N.greet;
-    if (id === 'aldrik' && qState('m4') === 'done' && !G.flags.ch2) text = ['Malakor elbukott, és a tábor szélén felizzott a rend ősi Útpontja. Ha készen állsz, beszéljünk arról, hová vezet.'];
-    else if (id === 'aldrik' && G.flags.ch2) text = ['Öreg csontjaimnak nem tesz jót ez az út, de ahol te jársz, gyermekem, ott a helyem. Miben segíthetek?'];
+    if (id === 'aldrik' && qState('m4') === 'done' && !G.flags.ch2) text = ['Malakor elbukott, és a tábor szélén felizzott a rend ősi Útpontja. Ha készen állsz, megbeszéljük, hová vezet.'];
+    else if (id === 'aldrik' && G.flags.ch2) text = ['Vén csontjaimnak nem tesz jót ez az út, de ahol te jársz, gyermekem, ott a helyem. Mondd, mi kell?'];
     return { text, options };
   };
   return root();

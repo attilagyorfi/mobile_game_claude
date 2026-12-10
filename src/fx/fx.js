@@ -11,9 +11,9 @@ const decals = [], rings = [], lights = [], deaths = [];
 const push = (list, max, o) => { if (list.length >= max) list.shift(); list.push(o); return o; };
 
 /** kind: 'scorch' | 'frost' | 'crater'. Skipped entirely on low quality. */
-export function addDecal(kind, x, y, r, life = 2.6) {
+export function addDecal(kind, x, y, r, life = 2.6, rgb = null) {
   if (!Q().decals) return;
-  const d = push(decals, MAX_DECALS, { kind, x, y, r, t: 0, life, rot: Math.random() * TAU, cracks: null });
+  const d = push(decals, MAX_DECALS, { kind, x, y, r, rgb, t: 0, life, rot: Math.random() * TAU, cracks: null });
   if (kind === 'frost') {
     // a handful of jagged cracks radiating from the centre
     d.cracks = [];
@@ -66,9 +66,9 @@ export function drawFxGround(ctx) {
   for (const d of decals) {
     const k = d.t / d.life, a = k < 0.15 ? k / 0.15 : 1 - Math.max(0, (k - 0.55) / 0.45);
     if (d.kind === 'frost') {
-      ctx.fillStyle = `rgba(170,225,255,${0.06 * a})`;
+      ctx.fillStyle = `rgba(${d.rgb ? d.rgb[0] : '170,225,255'},${0.06 * a})`;
       ctx.beginPath(); ctx.ellipse(d.x, d.y, d.r, d.r * 0.88, 0, 0, TAU); ctx.fill();
-      ctx.strokeStyle = `rgba(215,245,255,${0.55 * a})`; ctx.lineWidth = 1.6; ctx.lineJoin = 'round';
+      ctx.strokeStyle = `rgba(${d.rgb ? d.rgb[1] : '215,245,255'},${0.55 * a})`; ctx.lineWidth = 1.6; ctx.lineJoin = 'round';
       ctx.beginPath();
       for (const c of d.cracks) { ctx.moveTo(d.x, d.y); for (let i = 1; i < c.length; i++) ctx.lineTo(d.x + c[i][0], d.y + c[i][1]); }
       ctx.stroke();

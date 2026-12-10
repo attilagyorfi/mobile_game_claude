@@ -10,6 +10,7 @@ import { xpForLevel } from '../player/stats.js';
 import { drawMinimap, drawBigMap } from '../minimap/minimap.js';
 import { trackedQuest } from '../quests/quests.js';
 import { PETS, REVIVE_TIME } from '../pet/pet.js';
+import { COMPS, COMP_REVIVE, compLevel } from '../guild/companion.js';
 import { world, zoneAt } from '../world/world.js';
 
 // crisp sans-serif for numbers and labels, serif only for titles
@@ -179,14 +180,14 @@ function button(ctx, b, time) {
   const isSpell = b.id in SPELLS && b.id !== 'attack';
   const spellId = b.id === 'attack' ? 'flame' : b.id;
   const locked = isSpell && p.skills[b.id] <= 0;
-  const isPet = b.id === 'pet';
-  const pe = G.petEnt;
+  const isPet = b.id === 'pet' || b.id === 'comp';
+  const pe = b.id === 'comp' ? G.compEnt : G.petEnt;
   const cd = isPet ? (pe && pe.hp > 0 ? Math.max(0, pe.cd) : 1) : p.cd[b.id] || 0;
   const cdMax = isPet ? (pe && pe.hp > 0 ? pe.cdMax : 1) : p.cdMax[b.id] || 1;
   const cost = isSpell && !locked ? manaCost(b.id) : 0;
   const noMana = isSpell && !locked && p.mana < cost;
   const pressed = (input.pressed[b.id] || 0) > 0 || (b.id === 'attack' && p.flameOn);
-  const color = b.id === 'dash' ? '#d9c9a4' : b.id === 'potion' ? '#c9282a' : b.id === 'manapotion' ? '#3a66e0' : isPet ? PETS[G.pet.active].color : SPELLS[spellId].color;
+  const color = b.id === 'dash' ? '#d9c9a4' : b.id === 'potion' ? '#c9282a' : b.id === 'manapotion' ? '#3a66e0' : b.id === 'comp' ? COMPS[pe.id].color : isPet ? PETS[G.pet.active].color : SPELLS[spellId].color;
 
   // gold flash at the moment a cooldown ends
   const st = btnFx[b.id] || (btnFx[b.id] = { cd: 0, ready: -9 });
@@ -223,7 +224,7 @@ function button(ctx, b, time) {
     ctx.fillText(p.level >= SPELLS[b.id].req ? 'Tanuld meg' : `${SPELLS[b.id].req}. szint`, 0, b.r * 0.62);
   } else {
     ctx.globalAlpha = noMana || cd > 0 ? 0.35 : 1;
-    icon(ctx, b.id, b.id === 'attack' ? b.r * 0.72 : b.r * 0.8, color);
+    icon(ctx, isPet ? 'pet' : b.id, b.id === 'attack' ? b.r * 0.72 : b.r * 0.8, color);
     ctx.globalAlpha = 1;
     if (cd > 0) {
       // radial cooldown sweep + seconds
@@ -258,7 +259,7 @@ function button(ctx, b, time) {
     }
     if (b.id === 'attack' && p.flameOn && p.flameWeak) {
       ctx.font = `600 ${Math.round(10 * s)}px ${FONT}`; ctx.textAlign = 'center';
-      ctx.fillStyle = '#ff6a6a'; ctx.fillText('nincs mana', 0, -b.r - 8 * s);
+      ctx.fillStyle = '#ff6a6a'; ctx.fillText('nincs mana', 0, b.r * 0.6);
     }
   }
   ctx.restore();
@@ -342,27 +343,32 @@ function drawInteract(ctx, L, s, time) {
   ctx.fillText(fit(ctx, it.label, R.w - c * 2.6), (x0 + x1) / 2, my + 1);
 }
 
-function drawPetIcon(ctx, L, s) {
-  const e = G.petEnt;
-  if (!e) return;
-  const { x, y, r } = L.petIcon, P = PETS[e.id];
+/** Status disc of a companion: health ring (or revive countdown), paw icon, name and level. */
+function companionDisc(ctx, s, at, e, color, name, level, revive) {
+  const { x, y, r } = at;
   const dead = e.hp <= 0;
   ctx.fillStyle = 'rgba(14,10,8,0.85)';
   ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill();
-  ctx.lineWidth = 3 * s; ctx.strokeStyle = '#2a1f17'; ctx.stroke();
-  // health (or revive progress) ring
+  ctx.lineWidth = 2.6 * s; ctx.strokeStyle = '#2a1f17'; ctx.stroke();
   ctx.strokeStyle = dead ? '#8a8272' : '#5ad06a';
-  const frac = dead ? 1 - e.deadT / REVIVE_TIME : e.hp / e.maxHp;
+  const frac = dead ? 1 - e.deadT / revive : e.hp / e.maxHp;
   ctx.beginPath(); ctx.arc(x, y, r, -Math.PI / 2, -Math.PI / 2 + TAU * clamp(frac, 0, 1)); ctx.stroke();
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   if (dead) {
-    ctx.font = `700 ${Math.round(14 * s)}px ${FONT}`;
+    ctx.font = `700 ${Math.round(11.5 * s)}px ${FONT}`;
     ctx.fillStyle = '#ff9a8a'; ctx.fillText(Math.ceil(e.deadT), x, y + 1);
   } else {
-    ctx.save(); ctx.translate(x, y); icon(ctx, 'pet', r * 0.95, P.color); ctx.restore();
+    ctx.save(); ctx.translate(x, y); icon(ctx, 'pet', r * 0.95, color); ctx.restore();
   }
   ctx.font = `600 ${Math.round(9.5 * s)}px ${FONT}`; ctx.textAlign = 'left';
-  outlined(ctx, dead ? 'újraéled…' : `${P.name} · ${G.pet.owned[e.id].lvl}.`, x + r + 6 * s, y, dead ? '#ff9a8a' : '#d9c9a4');
+  outlined(ctx, dead ? `${name} – visszatér…` : `${name} · ${level}.`, x + r + 5 * s, y, dead ? '#ff9a8a' : '#d9c9a4');
+}
+
+/** Both companions are always visible: the guild companion below, the one bought from Míra above it. */
+function drawCompanions(ctx, L, s) {
+  const c = G.compEnt, e = G.petEnt;
+  if (c) companionDisc(ctx, s, L.compIcon, c, COMPS[c.id].color, COMPS[c.id].name, compLevel(), COMP_REVIVE);
+  if (e) companionDisc(ctx, s, c ? L.petIcon : L.compIcon, e, PETS[e.id].color, PETS[e.id].name, G.pet.owned[e.id].lvl, REVIVE_TIME);
 }
 
 const joyFx = { a: 0, ox: 0, oy: 0, dx: 0, dy: 0 };
@@ -421,7 +427,7 @@ export function drawHUD(ctx, time) {
   orb(ctx, L.manaOrb, p.mana / p.d.maxMana, '#5c8cff', '#0e1f7a', `${Math.floor(p.mana)}`, time + 2);
 
   for (const b of L.buttons) button(ctx, b, time);
-  drawPetIcon(ctx, L, s);
+  drawCompanions(ctx, L, s);
 
   // floating joystick: a translucent rune ring that fades away when released
   const j = input.joy, max = 54 * s;
@@ -534,12 +540,12 @@ export function drawHUD(ctx, time) {
     ctx.globalAlpha = 1;
   }
 
-  // toast (above the interaction button)
+  // toast (top centre)
   const t = G.toast;
   if (t) {
     ctx.globalAlpha = clamp((t.life - t.t) / 0.4, 0, 1);
     ctx.font = `600 ${Math.round(12.5 * s)}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    const tw = ctx.measureText(t.text).width + 24 * s, ty = h - 112 * s;
+    const tw = ctx.measureText(t.text).width + 24 * s, ty = L.toastY;
     ctx.fillStyle = 'rgba(18,16,21,0.86)'; ctx.fillRect(w / 2 - tw / 2, ty, tw, 24 * s);
     ctx.strokeStyle = BRONZE; ctx.lineWidth = 1; ctx.strokeRect(w / 2 - tw / 2, ty, tw, 24 * s);
     ctx.fillStyle = '#f2e9d8'; ctx.fillText(t.text, w / 2, ty + 12 * s);

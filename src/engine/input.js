@@ -131,6 +131,7 @@ export function initInput(canvas) {
       else if (e.code === 'KeyZ') input.queue.push('manapotion');
       else if (e.code === 'KeyE') input.queue.push('interact');
       else if (e.code === 'KeyR') input.queue.push('pet');
+      else if (e.code === 'KeyG') input.queue.push('comp');
       else if (e.code === 'Digit1') input.queue.push('lightning');
       else if (e.code === 'Digit2') input.queue.push('frost');
       else if (e.code === 'Digit3') input.queue.push('hellfire');

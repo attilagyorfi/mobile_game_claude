@@ -6,6 +6,7 @@ import { emit, burst } from '../engine/particles.js';
 import { resolveColliders, areas, inCamp, world, inPool } from '../world/world.js';
 import { doInteract } from '../engine/interact.js';
 import { usePetActive } from '../pet/pet.js';
+import { useCompActive } from '../guild/companion.js';
 import { recalc, xpForLevel, STAT_KEYS } from './stats.js';
 import { tryCast, updateFlame } from '../spells/spells.js';
 import { sfx } from '../audio/audio.js';
@@ -95,14 +96,14 @@ function tryDash(m) {
   p.dashDx = dx / l; p.dashDy = dy / l;
   p.dashT = 0.2;
   p.iframes = 0.32;
-  p.cd.dash = p.cdMax.dash = 2.2 * (1 - p.d.cdr);
+  p.cd.dash = p.cdMax.dash = 2.2 * (1 - p.d.cdr) * p.d.dashCd;
   sfx('dash');
 }
 
 function usePotion() {
   const p = G.player;
   if (p.cd.potion > 0) return;
-  if (p.potions <= 0) { toast('Elfogyott az életerő ital'); sfx('deny'); return; }
+  if (p.potions <= 0) { toast('Elfogyott az életital'); sfx('deny'); return; }
   if (p.hp >= p.d.maxHp - 1) { toast('Az életerőd teljes'); return; }
   p.potions--;
   p.cd.potion = p.cdMax.potion = 1.2;
@@ -117,7 +118,7 @@ function usePotion() {
 function useManaPotion() {
   const p = G.player;
   if (p.cd.manapotion > 0) return;
-  if (p.manaPotions <= 0) { toast('Elfogyott a mana ital'); sfx('deny'); return; }
+  if (p.manaPotions <= 0) { toast('Elfogyott a manaital'); sfx('deny'); return; }
   if (p.mana >= p.d.maxMana - 1) { toast('A manád teljes'); return; }
   p.manaPotions--;
   p.cd.manapotion = p.cdMax.manapotion = 1.2;
@@ -150,6 +151,7 @@ export function updatePlayer(dt) {
     else if (a === 'manapotion') useManaPotion();
     else if (a === 'interact') doInteract();
     else if (a === 'pet') usePetActive(true);
+    else if (a === 'comp') useCompActive(true);
     else tryCast(a);
   }
 

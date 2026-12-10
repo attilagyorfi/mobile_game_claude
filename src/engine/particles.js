@@ -38,6 +38,12 @@ export const KINDS = {
   bone: { img: glowSprite(220, 210, 185, 0.7), add: false },
   shadow: { img: glowSprite(20, 12, 30, 0.6), add: false },
   poison: { img: glowSprite(120, 220, 70), add: true },
+  // guild elements
+  moon: { img: glowSprite(170, 210, 255), add: true },
+  violet: { img: glowSprite(215, 150, 255), add: true },
+  amber: { img: glowSprite(255, 175, 80), add: true },
+  jade: { img: glowSprite(60, 210, 150), add: true },
+  bloom: { img: glowSprite(240, 255, 170), add: true },
 };
 
 export function emit(kind, x, y, vx, vy, life, size, grow = 0, drag = 0, grav = 0, alpha = 1) {
