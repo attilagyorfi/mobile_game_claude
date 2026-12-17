@@ -164,4 +164,4 @@ Quest content and order are unchanged; balance was reworked on purpose.
 
 ## Worn gear on the hero (v12)
 
-- Every equipped item is now painted on the hero sprite in the colour of its rarity: staff with a gemmed head in the leading hand (the shade's daggers get coloured guards instead), hovering orb, circlet, shoulder guards and collar, amulet, glove cuffs, ring, studded belt, cuffed boots and a cloak border. Purely cosmetic; nothing in the save changes.
+- Every equipped item is now painted on the hero sprite in the colour of its rarity: staff with a gemmed head in the leading hand (the shade's daggers get coloured guards instead), hovering orb, circlet, shoulder guards and collar, amulet, glove cuffs, ring, studded belt, cuffed boots and a cloak border. The portrait on the character sheet shows the same gear. Purely cosmetic; nothing in the save changes.

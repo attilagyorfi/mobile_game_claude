@@ -713,14 +713,16 @@ export function drawPlayer(ctx, p, time) {
   ctx.restore();
 }
 
+const NO_GEAR = {};
 const POSE = { aim: 0.35, moving: false, walk: 0, cast: null, dashT: 0, iframes: 0, hp: 1, d: { maxHp: 1 }, equip: {}, ascendT: 0 };
 
-/** Full-colour portrait of a guild's hero (guild chooser, character panel); `casting` shows the rune vortex. */
-export function drawHeroPortrait(ctx, id, x, y, scale, time, casting = false) {
+/** Full-colour portrait of a guild's hero (guild chooser, character panel); `casting` shows the rune vortex, `equip` paints the worn gear. */
+export function drawHeroPortrait(ctx, id, x, y, scale, time, casting = false, equip = null) {
   ctx.save();
   ctx.translate(x, y);
   ctx.scale(scale, scale);
   POSE.cast = casting ? { id: 'frost', t: 1 } : null;
+  POSE.equip = equip || NO_GEAR;
   drawHero(ctx, POSE, time, GUILDS[id] ? id : 'ember', STILL, true);
   ctx.restore();
 }

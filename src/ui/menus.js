@@ -194,7 +194,7 @@ function guildCard() {
   if (!hasGuild()) return '';
   const g = guild(), C = compInfo();
   return `<div class="gcard" style="--c:${g.color}">
-    <canvas class="gmini" data-guild="${guildId()}" width="132" height="150"></canvas>
+    <canvas class="gmini" data-guild="${guildId()}" data-gear="1" width="132" height="150"></canvas>
     <div>
       <b style="color:${g.color}">${g.name}</b>
       <small>Erény: ${g.trait} · Társ: ${C.name}, ${C.title}</small>
@@ -903,7 +903,7 @@ function paintPortraits(ts) {
     }
     const sc = h / 120, both = !!cv.dataset.comp;
     // the chooser shows the hero mid-cast every few seconds, so the rune vortex is seen
-    drawHeroPortrait(c, id, w * (both ? 0.36 : 0.5), h * 0.92, sc, t, both && t % 5 > 2.6);
+    drawHeroPortrait(c, id, w * (both ? 0.36 : 0.5), h * 0.92, sc, t, both && t % 5 > 2.6, cv.dataset.gear ? G.player.equip : null);
     if (both) { c.save(); c.translate(w * 0.77, h * 0.92); c.scale(sc * 0.82, sc * 0.82); drawCompSprite(c, g.comp, STILL_COMP, t); c.restore(); }
   }
   portraitRaf = requestAnimationFrame(paintPortraits);
