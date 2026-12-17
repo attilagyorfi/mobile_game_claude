@@ -24,7 +24,7 @@ export function saveGame() {
     player: {
       level: p.level, xp: p.xp, base: p.base,
       statPoints: p.statPoints, skillPoints: p.skillPoints,
-      skills: p.skills, equip: p.equip, bag: p.bag,
+      skills: p.skills, talents: p.talents, equip: p.equip, bag: p.bag,
       gold: p.gold, potions: p.potions, manaPotions: p.manaPotions, scrolls: p.scrolls,
       mats: p.mats, runes: p.runes,
     },

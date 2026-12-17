@@ -12,6 +12,7 @@ import { damagePet, petGainXp } from '../pet/pet.js';
 import { damageComp } from '../guild/companion.js';
 import { sfx } from '../audio/audio.js';
 import { elementHit, statusDamageMult, drawStatus } from '../combos/combos.js';
+import { RESIST, ELEMENTS, SPELL_ELEMENT, elementMult, resistOf, resistTags, talent } from '../skills/talents.js';
 import { TYPES3, makeAI3, drawType3 } from './bosses.js';
 import { makeChampionAI } from './champions.js';
 import { hpScale, dmgScale, xpFactor, MINI } from '../engine/balance.js';
@@ -58,7 +59,8 @@ export function spawnEnemy(type, x, y, L, o = {}) {
     pack: o.pack || null, slot: o.slot || null, patrol: o.patrol || null, patrolI: 0,
     wanderT: rand(0, 3), wx: x, wy: y, returnT: 0, target: null, tele: [], teleT: 1, summoned: !!o.summoned,
     state: 'chase', t: 0, cd: rand(0.4, 1.6), cd2: 4.5, cd3: 6, cdm: 0,
-    kx: 0, ky: 0, slowT: 0, freezeT: 0, burnT: 0, burnDps: 0,
+    kx: 0, ky: 0, slowT: 0, freezeT: 0, burnT: 0, burnDps: 0, doomT: 0, resT: 0,
+    res: RESIST[type] || null,
     flash: 0, acc: 0, accT: 0, accCrit: false,
     ph: rand(0, 6), face: 1, dirx: 0, diry: 0, hitDone: false,
     spawnT: 0.6, strafe: Math.random() < 0.5 ? 1 : -1, dead: false,
@@ -104,7 +106,13 @@ export function damageEnemy(e, base, o = {}) {
   const d = G.player.d;
   let dmg = base, crit = false;
   if (!o.raw) {
-    dmg = base * d.spellMult * (1 + (d.spellBonus[o.spell] || 0) / 100);
+    dmg = base * d.spellMult * (1 + (d.spellBonus[o.spell] || 0) / 100) * elementMult(e, o.spell);
+    // tell the player when the element is the wrong (or the right) tool for this monster
+    const el = SPELL_ELEMENT[o.spell], r = el ? resistOf(e, el) : 0;
+    if (r && e.resT <= 0 && Math.abs(r) >= 0.15) {
+      e.resT = 1.6;
+      addText(e.x, e.y - e.h - 16, r > 0 ? `Ellenáll (${ELEMENTS[el].name})` : `Gyenge pont (${ELEMENTS[el].name})`, r > 0 ? '#9a9aa2' : ELEMENTS[el].color, 12);
+    }
     if (G.player.ascendT > 0) dmg *= 1 + (G.player.ascendBonus || 0);
     crit = Math.random() < d.crit;
     if (crit) dmg *= 1.8;
@@ -143,8 +151,23 @@ function flushAcc(e) {
   e.acc = 0; e.accT = 0; e.accCrit = false;
 }
 
+let shatterDepth = 0;
+/** Talent "Szilánkrobbanás": a chilled monster bursts into shards that hurt its neighbours. */
+function shatter(e) {
+  if (shatterDepth >= 3) return;
+  shatterDepth++;
+  burst('frost', e.x, e.y - e.h * 0.5, 22, 260, 0.5, 6);
+  addText(e.x, e.y - e.h - 10, 'Szilánkrobbanás', ELEMENTS.frost.color, 12);
+  for (const o of G.enemies.slice()) {
+    if (o.dead || o === e || Math.hypot(o.x - e.x, o.y - e.y) > 120 + o.r) continue;
+    damageEnemy(o, 20 + 6 * G.player.level, { spell: 'frost', angle: Math.atan2(o.y - e.y, o.x - e.x), knock: 70 });
+  }
+  shatterDepth--;
+}
+
 function killEnemy(e) {
   e.dead = true;
+  if ((e.freezeT > 0 || e.slowT > 0) && talent('c5')) shatter(e);
   flushAcc(e);
   addDeath(e);
   if (e.slot) { e.slot.e = null; e.slot.deadAt = G.time; }
@@ -507,6 +530,8 @@ export function updateEnemies(dt) {
     active.push(e);
     e.ph += dt * 6;
     if (e.flash > 0) e.flash -= dt;
+    if (e.resT > 0) e.resT -= dt;
+    if (e.doomT > 0) e.doomT -= dt;
     if (e.spawnT > 0) e.spawnT -= dt;
     if (e.burnT > 0) {
       e.burnT -= dt;
@@ -894,6 +919,20 @@ export function drawEnemy(ctx, e, time) {
     ctx.globalAlpha = 1;
     ctx.fillStyle = 'rgba(0,0,0,0.7)'; ctx.fillRect(-15, -e.h - 9, 30, 4);
     ctx.fillStyle = e.elite ? '#e0b030' : '#c0221e'; ctx.fillRect(-14, -e.h - 8, 28 * clamp(e.hp / e.maxHp, 0, 1), 2);
+  }
+  // resistances (square) and weaknesses (downward wedge) as small pips beside the health bar
+  if (e.res && !e.boss && (e.mini || e.elite || e.hp < e.maxHp)) {
+    const tags = resistTags(e), py = e.mini || e.elite ? -e.h - 3 : -e.h - 7;
+    let px = e.mini || e.elite ? -(tags.length * 8 - 2) / 2 : 19;
+    ctx.globalAlpha = 1; ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(0,0,0,0.9)';
+    for (const t of tags) {
+      ctx.fillStyle = t.color;
+      ctx.beginPath();
+      if (t.weak) { ctx.moveTo(px, py - 3); ctx.lineTo(px + 6, py - 3); ctx.lineTo(px + 3, py + 3); ctx.closePath(); }
+      else ctx.rect(px, py - 3, 6, 6);
+      ctx.fill(); ctx.stroke();
+      px += 8;
+    }
   }
   ctx.globalAlpha = 1;
   if (e.elite) drawElitePlate(ctx, e);

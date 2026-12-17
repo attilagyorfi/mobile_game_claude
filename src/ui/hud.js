@@ -1,6 +1,7 @@
 // In-game HUD drawn on the canvas: HP / Mana orbs, XP bar, touch buttons with
 // cooldown sweeps, joystick, boss bar, banners, floating combat text, plus the
 // v2 widgets: minimap, quest tracker, interaction button and companion status.
+import { resistTags } from '../skills/talents.js';
 import { G } from '../engine/state.js';
 import { TAU, clamp } from '../engine/utils.js';
 import { input } from '../engine/input.js';
@@ -508,6 +509,17 @@ export function drawHUD(ctx, time) {
     const bg = ctx.createLinearGradient(0, by2, 0, by2 + bh2);
     bg.addColorStop(0, '#d0364a'); bg.addColorStop(1, '#5a0c1c');
     ctx.fillStyle = bg; ctx.fillRect(bx2, by2, bw2 * clamp(boss.hp / boss.maxHp, 0, 1), bh2);
+    // resistances and weaknesses of the boss, so the fight can be planned
+    const tags = resistTags(boss);
+    if (tags.length) {
+      ctx.font = `600 ${Math.round(10.5 * s)}px ${SERIF}`; ctx.textBaseline = 'top';
+      const parts = tags.map((t) => ({ ...t, label: `${t.weak ? 'Gyenge' : 'Ellenáll'}: ${t.text}` }));
+      const gap = 10 * s, total = parts.reduce((a, t) => a + ctx.measureText(t.label).width, 0) + gap * (parts.length - 1);
+      let tx = bx2 + bw2 / 2 - total / 2;
+      ctx.textAlign = 'left';
+      for (const t of parts) { outlined(ctx, t.label, tx, by2 + bh2 + 6 * s, t.weak ? t.color : '#b9b4ad'); tx += ctx.measureText(t.label).width + gap; }
+      ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+    }
 
     // direction arrow when the boss is off-screen
     const sx = (boss.x - G.cam.x) * zoom + w / 2, sy = (boss.y - 50 - G.cam.y) * zoom + h / 2;

@@ -1,10 +1,11 @@
 // Spell system: definitions, per-level scaling, casting and active effects.
-import { G, shake, toast, banner } from '../engine/state.js';
+import { G, shake, toast, banner, addText } from '../engine/state.js';
 import { TAU, angleDiff, rand } from '../engine/utils.js';
 import { emit as emitRaw, burst as burstRaw, drawGlow as glowRaw } from '../engine/particles.js';
 import { addDecal, addRing, addLight } from '../fx/fx.js';
 import { Q } from '../engine/quality.js';
 import { damageEnemy } from '../enemies/enemies.js';
+import { talent, applySpellTalents, elementMult } from '../skills/talents.js';
 import { aimForCast } from '../player/player.js';
 import { sfx, setSpellPitch } from '../audio/audio.js';
 import { guild, gk } from '../guild/guilds.js';
@@ -61,6 +62,10 @@ export const spellLockText = (id) => (SPELLS[id].needFlag && !G.flags[SPELLS[id]
 
 /** Raw numbers of a spell at a given skill level (before Intelligence scaling). */
 export function spellStats(id, lvl) {
+  return applySpellTalents(id, baseStats(id, lvl));
+}
+
+function baseStats(id, lvl) {
   const l = Math.max(1, lvl) - 1;
   switch (id) {
     case 'flame': return { dps: 26 + 9 * l, range: 165 + 14 * l, half: 0.4, manaPerSec: 9 - 0.8 * l, burn: 2.5 };
@@ -162,7 +167,7 @@ export function updateFlame(dt, held) {
       damageEnemy(e, st.dps * 0.1 * (weak ? 0.4 : 1), { spell: 'flame', tick: true, angle: aim, knock: 14 });
       if (!e.dead) {
         e.burnT = st.burn;
-        e.burnDps = st.dps * 0.25 * p.d.spellMult * (1 + p.d.spellBonus.flame / 100);
+        e.burnDps = st.dps * 0.25 * p.d.spellMult * (1 + p.d.spellBonus.flame / 100) * st.burnMult * elementMult(e, 'flame');
       }
     }
   }
@@ -179,7 +184,7 @@ export function tryCast(id) {
   const cost = p.ascendT > 0 ? 0 : st.mana;
   if (p.mana < cost) { toast('Nincs elég mana'); sfx('deny'); return; }
   let ok = false;
-  if (id === 'lightning') ok = castLightning(st);
+  if (id === 'lightning') { ok = castLightning(st); if (ok && talent('s5') && Math.random() < 0.3) { castLightning(st); addText(p.x, p.y - 80, 'Kettős kisülés', '#ffe46a', 13); } }
   else if (id === 'frost') ok = castFrost(st);
   else if (id === 'hellfire') ok = castHellfire(st);
   else if (id === 'vortex') ok = castVortex(st);
@@ -223,6 +228,8 @@ function castLightning(st) {
     addRing(cur.x, cur.y, 8, 46, 0.3, rgb(0), 4);
     const from = cur;
     damageEnemy(cur, dmg, { spell: 'lightning', angle: p.aim, knock: 60 });
+    if (talent('s4')) p.mana = Math.min(p.d.maxMana, p.mana + 1.5 * talent('s4'));
+    if (talent('s6') && !cur.dead) cur.freezeT = Math.max(cur.freezeT, cur.boss ? 0.15 : cur.mini ? 0.25 : 0.5);
     dmg *= 0.85;
     // next jump: nearest enemy not hit yet
     let next = null, nd = 220 * 220;
@@ -312,6 +319,7 @@ function updateVortexes(dt) {
     v.t += dt; v.tick += dt;
     const hitNow = v.tick >= 0.25;
     if (hitNow) v.tick -= 0.25;
+    const doom = talent('v5'), drain = talent('v6'), pl = G.player;
     for (const e of G.enemies) {
       if (e.dead) continue;
       const dx = v.x - e.x, dy = v.y - e.y, d = Math.hypot(dx, dy) || 1;
@@ -320,7 +328,11 @@ function updateVortexes(dt) {
         const pull = st.pull * (e.elite ? 0.5 : 1) / Math.max(1, e.mass * 0.6) * dt;
         e.x += (dx / d) * Math.min(pull, d); e.y += (dy / d) * Math.min(pull, d);
       }
-      if (hitNow) damageEnemy(e, st.dps * 0.25, { spell: 'vortex', tick: true });
+      if (doom) e.doomT = 0.4;
+      if (hitNow) {
+        damageEnemy(e, st.dps * 0.25, { spell: 'vortex', tick: true });
+        if (drain && !pl.dead) pl.hp = Math.min(pl.d.maxHp, pl.hp + pl.d.maxHp * 0.004);
+      }
     }
     for (let k = 0; k < 3; k++) {
       const a = Math.random() * TAU, r = st.radius * (0.4 + Math.random() * 0.6);
@@ -412,7 +424,7 @@ export function updateSpells(dt) {
       shake(6);
       G.flash = Math.max(G.flash, 0.1);
       sfx('boom');
-      if (hasLeg('crown')) fires.push({ x: m.x, y: m.y, r: m.st.radius * 0.85, t: 3, tick: 0, dmg: m.st.dmg * 0.14 });
+      if (hasLeg('crown') || talent('f5')) fires.push({ x: m.x, y: m.y, r: m.st.radius * 0.85, t: hasLeg('crown') && talent('f5') ? 5 : 3, tick: 0, dmg: m.st.dmg * 0.14 });
       meteors.splice(i, 1);
     }
   }

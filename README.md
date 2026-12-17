@@ -39,6 +39,7 @@ src/
   pet/               Míra companions: AI, levelling, upgrades, abilities
   guild/             guild data (spells, combos, looks) and the starter companion
   chests/            loot chests
+  skills/            skill tree (paths, talents), damage elements and monster resistances
   minigames/         lock puzzles of the runed chests
   minimap/           fog of war, minimap, full map
   story/             prologue and chapter ending texts
@@ -139,3 +140,11 @@ Quest content and order are unchanged; balance was reworked on purpose.
 - **Camps and locals**: the marsh camp (stilts, reed huts, lanterns) and the capital camp (ruined guard post, banners, barricades) look different from the waste camp, and each region has its own residents next to the travelling cast: herbalists (potions), bounty keepers and scribes (scrolls).
 - **Save**: key and schema version unchanged; new fields (`player.scrolls`, `run.minis`, flags `mb_*`, `bp_*`, `tp`) are filled with defaults when missing.
 - New modules: `src/engine/balance.js`, `src/loot/uniques.js`, `src/world/townPortal.js`, `src/enemies/champions.js`, `src/enemies/bosses.js`, `src/dungeon/carve.js`, `src/dungeon/layouts.js`, `src/minigames/puzzles.js`.
+
+## Skill tree and elemental resistances (v9)
+
+- **Skill tree** (the spellbook): five paths – A Láng Útja (Tűz), A Dér Útja (Fagy), A Vihar Útja (Villám), Az Árny Útja (Árny), A Négy Kéz Útja (survival and the ultimate). Each path holds its spells and six talents in three tiers: tier II opens after 3 points in the path, tier III after 8, and the two capstones of a path exclude each other. One skill point per level pays for spell ranks and talents alike, so not everything fits – builds differ. Vaelen's respec refunds talents too.
+- **Elements**: every damaging spell belongs to one of four elements whatever the guild calls it (shown on the spell card). Monster types resist some elements and are weak to others; squares (resistance) and wedges (weakness) beside the health bar, the boss bar and floating „Ellenáll" / „Gyenge pont" texts show it. Combo damage ignores resistances.
+- **Save**: talent ranks are the new `player.talents` object (empty when missing).
+- New module: `src/skills/talents.js`.
+

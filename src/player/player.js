@@ -1,4 +1,5 @@
 // The four-armed hero: state, movement, dash, potions, XP and damage intake.
+import { talent, refundTalents } from '../skills/talents.js';
 import { G, addText, shake, banner, toast } from '../engine/state.js';
 import { angleDiff, rand } from '../engine/utils.js';
 import { input, getMove, attackHeld } from '../engine/input.js';
@@ -25,6 +26,7 @@ export function createPlayer(saved) {
     base: { str: 5, int: 5, vit: 5, dex: 5 },
     statPoints: 0, skillPoints: 0,
     skills: { flame: 1, lightning: 0, frost: 0, hellfire: 0, vortex: 0, ascend: 0 },
+    talents: {}, // skill tree ranks, see skills/talents.js
     equip: { ring: null, amulet: null, cloak: null, wand: null },
     bag: [], gold: 0, potions: 3, manaPotions: 1, scrolls: 1,
     mats: { dust: 0, ore: 0 }, runes: {}, // crafting materials and unsocketed rune stones (v3)
@@ -51,6 +53,7 @@ export function createPlayer(saved) {
     p.potions = saved.potions === undefined ? 3 : saved.potions;
     p.manaPotions = saved.manaPotions === undefined ? 1 : saved.manaPotions; // new in v2
     p.scrolls = saved.scrolls === undefined ? 1 : saved.scrolls; // new in v8
+    p.talents = { ...(saved.talents || {}) }; // new in v9
     if (saved.mats) { p.mats.dust = saved.mats.dust || 0; p.mats.ore = saved.mats.ore || 0; } // new in v3
     if (saved.runes && typeof saved.runes === 'object') p.runes = { ...saved.runes };
     for (const it of [...p.bag, ...Object.values(p.equip)]) if (it) { it.up = it.up || 0; it.rune = it.rune || null; }
@@ -110,7 +113,7 @@ function usePotion() {
   if (p.hp >= p.d.maxHp - 1) { toast('Az életerőd teljes'); return; }
   p.potions--;
   p.cd.potion = p.cdMax.potion = 1.2;
-  const brew = hasUnique('alchemist') ? 1.5 : 1;
+  const brew = (hasUnique('alchemist') ? 1.5 : 1) * (1 + 0.12 * talent('o4'));
   const heal = Math.round(p.d.maxHp * 0.45 * brew);
   p.hp = Math.min(p.d.maxHp, p.hp + heal);
   p.mana = Math.min(p.d.maxMana, p.mana + p.d.maxMana * 0.2 * brew);
@@ -126,7 +129,7 @@ function useManaPotion() {
   if (p.mana >= p.d.maxMana - 1) { toast('A manád teljes'); return; }
   p.manaPotions--;
   p.cd.manapotion = p.cdMax.manapotion = 1.2;
-  const v = Math.round(p.d.maxMana * 0.6 * (hasUnique('alchemist') ? 1.5 : 1));
+  const v = Math.round(p.d.maxMana * 0.6 * (hasUnique('alchemist') ? 1.5 : 1) * (1 + 0.12 * talent('o4')));
   p.mana = Math.min(p.d.maxMana, p.mana + v);
   addText(p.x, p.y - 66, `+${v}`, '#6f9dff', 16);
   burst('mana', p.x, p.y - 24, 18, 90, 0.7, 7, 0, 2, -60);
@@ -212,6 +215,16 @@ export function damagePlayer(amount, sx, sy) {
     G.flash = 0.4;
     sfx('level');
   }
+  if (p.hp <= 0 && talent('o6') && G.time - (p.windAt === undefined ? -999 : p.windAt) > 150) {
+    // talent "Második lélegzet"
+    p.windAt = G.time;
+    p.hp = Math.round(p.d.maxHp * 0.35);
+    p.iframes = 1.6;
+    addText(p.x, p.y - 84, 'Második lélegzet!', '#ffd84a', 16, true);
+    burst('gold', p.x, p.y - 24, 34, 260, 0.9, 8);
+    G.flash = 0.35;
+    sfx('level');
+  }
   if (p.hp <= 0) {
     p.hp = 0;
     p.dead = true;
@@ -264,6 +277,7 @@ export function respec() {
   p.gold -= cost;
   for (const k of STAT_KEYS) { p.statPoints += p.base[k] - 5; p.base[k] = 5; }
   for (const k in p.skills) { const keep = k === 'flame' ? 1 : 0; p.skillPoints += p.skills[k] - keep; p.skills[k] = keep; }
+  refundTalents();
   p.cast = null;
   recalc(p);
   p.hp = Math.min(p.hp, p.d.maxHp); p.mana = Math.min(p.mana, p.d.maxMana);

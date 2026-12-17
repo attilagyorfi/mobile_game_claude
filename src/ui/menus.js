@@ -20,6 +20,7 @@ import { SLOTS, SLOT_NAMES, RARITY, BAG_MAX, maxUpgrade, describeAffix, affixLab
 import { dropItem } from '../loot/drops.js';
 import { LEGENDARIES } from '../legendaries/legendaries.js';
 import { UNIQUES } from '../loot/uniques.js';
+import { PATHS, PATH_IDS, TIER_NEED, ELEMENTS, SPELL_ELEMENT, talent, talentLock, learnTalent, pathPoints } from '../skills/talents.js';
 import { openChest } from '../chests/chests.js';
 import { startPuzzle, stopPuzzle, puzzleAct, puzzleChest, tplPuzzle, setPuzzleRender, forceNote } from '../minigames/puzzles.js';
 import { SCROLL_PRICE } from '../world/townPortal.js';
@@ -44,6 +45,7 @@ let fromCanvas = false; // menu opened by a canvas tap (interaction button)
 let dlg = null; // { npc, node } while talking to an NPC
 let story = null; // { id, page } while a story screen is shown
 let guildSel = 'ember'; // guild highlighted in the chooser
+let treeTab = 'fire'; // path shown in the skill tree
 let petTab = 'comp'; // companion panel: 'comp' (guild companion) | 'pet' (bought from Míra)
 let portraitRaf = 0;
 
@@ -283,33 +285,62 @@ function tplStats() {
   </div>`;
 }
 
+/** One spell of a path: ranks, numbers now and at the next rank, its element. */
+function spellCard(id) {
+  const p = G.player, S = SPELLS[id], lvl = p.skills[id];
+  const lockedByLevel = !spellUnlocked(id);
+  const maxed = lvl >= MAX_SKILL;
+  const now = lvl > 0 ? spellLines(id, lvl).map((l) => `<li>${l}</li>`).join('') : '';
+  const next = !maxed ? spellLines(id, lvl + 1).map((l) => `<li>${l}</li>`).join('') : '';
+  let btn;
+  if (maxed) btn = '<span class="tag">Maximális szint</span>';
+  else if (lockedByLevel) btn = `<span class="tag lock">${spellLockText(id)}</span>`;
+  else btn = `<button data-act="skill" data-id="${id}" ${p.skillPoints > 0 ? '' : 'disabled'}>${lvl === 0 ? 'Megtanul' : 'Fejleszt'} (1 pont)</button>`;
+  const pips = Array.from({ length: MAX_SKILL }, (_, i) => `<i class="${i < lvl ? 'on' : ''}"></i>`).join('');
+  const el = ELEMENTS[SPELL_ELEMENT[id]];
+  return `<div class="card ${lvl === 0 ? 'unlearned' : ''}" style="--c:${S.color}">
+    <div class="chead"><b>${S.name}</b><span class="pips">${pips}</span></div>
+    <p>${el ? `<span class="elem" style="--e:${el.color}">${el.name}-sebzés</span> ` : ''}${S.desc}</p>
+    <div class="cols">
+      ${now ? `<ul><li class="cap">Jelenleg (${lvl}. szint)</li>${now}</ul>` : ''}
+      ${next ? `<ul class="next"><li class="cap">${lvl === 0 ? 'Megtanulva' : 'Következő szint'}</li>${next}</ul>` : ''}
+    </div>
+    <div class="cfoot">${btn}</div>
+  </div>`;
+}
+
+/** One talent of a path: rank pips, effect now → next, and why it cannot be raised (if so). */
+function talentCard(n, color) {
+  const r = talent(n.id), lock = talentLock(n.id);
+  const pips = Array.from({ length: n.max }, (_, i) => `<i class="${i < r ? 'on' : ''}"></i>`).join('');
+  const fx = r >= n.max ? n.fx(r) : r > 0 ? `${n.fx(r)} <span class="arrow">→</span> <b>${n.fx(r + 1)}</b>` : n.fx(1);
+  let foot;
+  if (!lock) foot = `<button data-act="talent" data-id="${n.id}">${r ? 'Fejleszt' : 'Megtanul'} (1 pont)</button>`;
+  else if (r >= n.max) foot = '<span class="tag">Maximális</span>';
+  else foot = `<span class="tag lock">${lock}</span>`;
+  return `<div class="tnode ${r ? 'on' : ''} ${lock && r < n.max && lock !== 'Nincs képességpontod' ? 'locked' : ''}" style="--c:${color}">
+    <div class="chead"><b>${n.name}</b><span class="pips">${pips}</span></div>
+    <p>${fx}</p>
+    <div class="cfoot">${foot}</div>
+  </div>`;
+}
+
+const TIER_TITLE = { 1: 'I. kör – alapok', 2: `II. kör – ${TIER_NEED[2]} pont után`, 3: `III. kör – ${TIER_NEED[3]} pont után · a kettő közül csak az egyik választható` };
+
 function tplSpells() {
-  const p = G.player;
-  const cards = SPELL_IDS.map((id) => {
-    const S = SPELLS[id], lvl = p.skills[id];
-    const lockedByLevel = !spellUnlocked(id);
-    const maxed = lvl >= MAX_SKILL;
-    const now = lvl > 0 ? spellLines(id, lvl).map((l) => `<li>${l}</li>`).join('') : '';
-    const next = !maxed ? spellLines(id, lvl + 1).map((l) => `<li>${l}</li>`).join('') : '';
-    let btn;
-    if (maxed) btn = '<span class="tag">Maximális szint</span>';
-    else if (lockedByLevel) btn = `<span class="tag lock">${spellLockText(id)}</span>`;
-    else btn = `<button data-act="skill" data-id="${id}" ${p.skillPoints > 0 ? '' : 'disabled'}>${lvl === 0 ? 'Megtanul' : 'Fejleszt'} (1 pont)</button>`;
-    const pips = Array.from({ length: MAX_SKILL }, (_, i) => `<i class="${i < lvl ? 'on' : ''}"></i>`).join('');
-    return `<div class="card ${lvl === 0 ? 'unlearned' : ''}" style="--c:${S.color}">
-      <div class="chead"><b>${S.name}</b><span class="pips">${pips}</span></div>
-      <p>${S.desc}</p>
-      <div class="cols">
-        ${now ? `<ul><li class="cap">Jelenleg (${lvl}. szint)</li>${now}</ul>` : ''}
-        ${next ? `<ul class="next"><li class="cap">${lvl === 0 ? 'Megtanulva' : 'Következő szint'}</li>${next}</ul>` : ''}
-      </div>
-      <div class="cfoot">${btn}</div>
-    </div>`;
-  }).join('');
-  return `${head('Varázskönyv')}
-  <div class="pbody scroll">
-    <p class="points ${p.skillPoints ? 'has' : ''}">Elkölthető képességpont: <b>${p.skillPoints}</b></p>
-    <div class="cards">${cards}</div>
+  const p = G.player, P = PATHS[treeTab], spent = pathPoints(treeTab);
+  const tabs = PATH_IDS.map((id) => `<button class="gtab ${id === treeTab ? 'on' : ''}" style="--c:${PATHS[id].color}" data-act="treetab" data-id="${id}"><b>${PATHS[id].name}</b><small>${PATHS[id].element ? ELEMENTS[PATHS[id].element].name : 'Oltalom'} · ${pathPoints(id)} pont</small></button>`).join('');
+  const tiers = [1, 2, 3].map((t) => `<p class="cap tier ${spent >= TIER_NEED[t] ? 'open' : ''}">${TIER_TITLE[t]}</p>
+    <div class="tnodes ${t === 3 ? 'choice' : ''}">${P.nodes.filter((n) => n.tier === t).map((n) => talentCard(n, P.color)).join('')}</div>`).join('');
+  return `${head('Varázskönyv – Képességfa')}
+  <div class="pbody scroll tree">
+    <div class="gtabs five">${tabs}</div>
+    <p class="points ${p.skillPoints ? 'has' : ''}">Elkölthető képességpont: <b>${p.skillPoints}</b> <small>· ebben az útban elköltve: ${spent} · szintenként 1 pont jár, minden nem fér bele – válassz.</small></p>
+    <p class="muted lore">${P.lore}</p>
+    <p class="cap">Varázslatok</p>
+    <div class="cards">${P.spells.map(spellCard).join('')}</div>
+    ${tiers}
+    <p class="muted lore">Az ellenfelek egy része ellenáll bizonyos elemeknek, másokra érzékeny: a négyzet ellenállást, a lefelé mutató ék gyenge pontot jelöl az életcsíkjuk mellett, a főellenségekét a nevük alatt olvashatod. A kombók sebzését az ellenállás nem csökkenti.</p>
     ${comboHelp()}
   </div>`;
 }
@@ -847,6 +878,10 @@ function onClick(e) {
       if (p.skillPoints > 0 && p.skills[id] < MAX_SKILL && spellUnlocked(id)) { p.skills[id]++; p.skillPoints--; sfx('item'); }
       break;
     }
+    case 'treetab': treeTab = b.dataset.id; { const sc = panel.querySelector('.scroll'); if (sc) sc.scrollTop = 0; } break;
+    case 'talent':
+      if (learnTalent(b.dataset.id)) { recalc(p); sfx('item'); }
+      break;
     case 'pick':
       sel = { where: b.dataset.where, key: b.dataset.key };
       confirmDrop = null; note = '';
