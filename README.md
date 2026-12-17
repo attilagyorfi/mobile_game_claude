@@ -154,3 +154,10 @@ Quest content and order are unchanged; balance was reworked on purpose.
 - The equipment screen shows the four slots around the hero's four-armed silhouette, and the bag is an icon grid; the stronger / weaker markers are unchanged.
 - All icons are original inline SVG line art (`src/ui/icons.js`).
 
+
+## New item types and painted item art (v11)
+
+- **Six new item types**: Süveg (helm), Köntös (armor), Gömb (orb), Kesztyű (gloves), Öv (belt) and Csizma (boots) join the wand, cloak, ring and amulet. Each leans towards its own affixes and rolls slightly lower values than the four original slots; monster scaling was raised a little to compensate for the extra gear.
+- **Ten-slot paper doll** and a 30-slot bag (was 20). Old saves load unchanged; the new slots simply start empty.
+- **Shaded item pictures**: every item type has its own gradient-shaded SVG picture tinted by rarity, replacing the line glyphs.
+- **Phone-size check**: the skill board and the inventory were run through emulated iPhone SE, iPhone 13, Pixel 7, Galaxy S9+ and iPhone 14 Pro Max landscape profiles with touch input; narrow screens keep the doll and the bag side by side and move the path tabs above the board.

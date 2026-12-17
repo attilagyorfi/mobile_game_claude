@@ -20,7 +20,7 @@ import { SLOTS, SLOT_NAMES, RARITY, BAG_MAX, maxUpgrade, describeAffix, affixLab
 import { dropItem } from '../loot/drops.js';
 import { LEGENDARIES } from '../legendaries/legendaries.js';
 import { UNIQUES } from '../loot/uniques.js';
-import { icon, SKILL_ICON, DOLL } from './icons.js';
+import { icon, itemArt, SKILL_ICON, DOLL } from './icons.js';
 import { PATHS, PATH_IDS, TIER_NEED, ELEMENTS, SPELL_ELEMENT, talent, talentLock, learnTalent, pathPoints } from '../skills/talents.js';
 import { openChest } from '../chests/chests.js';
 import { startPuzzle, stopPuzzle, puzzleAct, puzzleChest, tplPuzzle, setPuzzleRender, forceNote } from '../minigames/puzzles.js';
@@ -423,7 +423,7 @@ const VERDICT = { 1: ['up', '▲', 'erősebb a viseltnél'], 0: ['eq', '=', 'nag
 function cellHtml(it, on, act = 'pick') {
   const v = VERDICT[itemVerdict(it)];
   return `<button class="cell r-${it.rarity}${it.ancient ? ' r-ancient' : ''} ${on ? 'sel' : ''}" data-act="${act}" data-where="bag" data-key="${it.id}" style="--c:${RARITY[it.rarity].color}" aria-label="${esc(itemName(it))}, ${v[2]}">
-    ${icon('i_' + it.slot)}<i class="vd ${v[0]}">${v[1]}</i>${it.up ? `<i class="up">+${it.up}</i>` : ''}${it.rune ? `<i class="rn" style="background:${RUNES[it.rune.k].color}"></i>` : ''}${it.leg ? '<i class="st">★</i>' : it.uq ? '<i class="st uq">✦</i>' : ''}
+    ${itemArt(it.slot)}<i class="vd ${v[0]}">${v[1]}</i>${it.up ? `<i class="up">+${it.up}</i>` : ''}${it.rune ? `<i class="rn" style="background:${RUNES[it.rune.k].color}"></i>` : ''}${it.leg ? '<i class="st">★</i>' : it.uq ? '<i class="st uq">✦</i>' : ''}
   </button>`;
 }
 
@@ -443,7 +443,7 @@ function tplEquip() {
     const it = p.equip[s];
     const on = sel && sel.where === 'equip' && sel.key === s;
     return `<button class="dslot ds-${s} ${it ? `r-${it.rarity}${it.ancient ? ' r-ancient' : ''}` : 'empty'} ${on ? 'sel' : ''}" style="--c:${it ? RARITY[it.rarity].color : '#4a4034'}" data-act="pick" data-where="equip" data-key="${s}" ${it ? '' : 'disabled'} aria-label="${SLOT_NAMES[s]}: ${it ? esc(itemName(it)) : 'üres'}">
-      ${icon('i_' + s)}<small>${SLOT_NAMES[s]}</small>${it && it.up ? `<i class="up">+${it.up}</i>` : ''}${it && it.rune ? `<i class="rn" style="background:${RUNES[it.rune.k].color}"></i>` : ''}
+      ${itemArt(s)}<small>${SLOT_NAMES[s]}</small>${it && it.up ? `<i class="up">+${it.up}</i>` : ''}${it && it.rune ? `<i class="rn" style="background:${RUNES[it.rune.k].color}"></i>` : ''}
     </button>`;
   }).join('');
 
@@ -465,7 +465,7 @@ function tplEquip() {
   }
   const li = (a, b) => `<li><span>${a}</span><b>${b}</b></li>`;
   return `${head('Felszerelés')}
-  <div class="pbody scroll two">
+  <div class="pbody scroll two inv">
     <div>
       <div class="dollrow"><div class="doll">${DOLL}${slots}</div>
       <ul class="derived compact">

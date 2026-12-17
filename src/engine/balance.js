@@ -32,8 +32,8 @@ export function scaledLevel(baseL, a) {
 export const bossLevel = (baseL) => Math.max(baseL, heroLevel());
 
 /** Health and damage multipliers on top of the linear per-level growth. */
-export const hpScale = (L) => 1.3 * Math.pow(1.025, L - 1);
-export const dmgScale = (L) => 1.2 * Math.pow(1.018, L - 1);
+export const hpScale = (L) => 1.45 * Math.pow(1.027, L - 1);
+export const dmgScale = (L) => 1.3 * Math.pow(1.02, L - 1);
 
 /** Monsters far below the hero are worth less experience. */
 export function xpFactor(L) {

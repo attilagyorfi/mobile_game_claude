@@ -1,4 +1,4 @@
-// Bag (20 slots) and equipment operations + item comparison for the UI.
+// Bag (30 slots) and equipment operations + item comparison for the UI.
 import { G } from '../engine/state.js';
 import { BAG_MAX, affixValue } from '../loot/items.js';
 import { recalc } from '../player/stats.js';

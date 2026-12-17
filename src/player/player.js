@@ -27,7 +27,7 @@ export function createPlayer(saved) {
     statPoints: 0, skillPoints: 0,
     skills: { flame: 1, lightning: 0, frost: 0, hellfire: 0, vortex: 0, ascend: 0 },
     talents: {}, // skill tree ranks, see skills/talents.js
-    equip: { ring: null, amulet: null, cloak: null, wand: null },
+    equip: { helm: null, amulet: null, cloak: null, wand: null, armor: null, orb: null, gloves: null, ring: null, belt: null, boots: null },
     bag: [], gold: 0, potions: 3, manaPotions: 1, scrolls: 1,
     mats: { dust: 0, ore: 0 }, runes: {}, // crafting materials and unsocketed rune stones (v3)
     cd: { lightning: 0, frost: 0, hellfire: 0, vortex: 0, ascend: 0, dash: 0, potion: 0, manapotion: 0 },

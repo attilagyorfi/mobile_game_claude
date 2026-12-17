@@ -1,4 +1,4 @@
-// Item (relic) generation: 4 slots, 4 rarities, random affixes.
+// Item (relic) generation: 10 slots, 5 rarities, random affixes.
 // Optional item fields (v3): up (upgrade level 0..5), rune ({ k, lv }), leg (legendary id);
 // v8: uq (unique id) on items of the 'unique' rarity.
 import { G } from '../engine/state.js';
@@ -7,8 +7,21 @@ import { LEGENDARIES, LEGENDARY_IDS } from '../legendaries/legendaries.js';
 import { guild } from '../guild/guilds.js';
 import { UNIQUES, UNIQUE_IDS } from './uniques.js';
 
-export const SLOTS = ['ring', 'amulet', 'cloak', 'wand'];
-export const SLOT_NAMES = { ring: 'Gyűrű', amulet: 'Amulett', cloak: 'Köpeny', wand: 'Pálca' };
+export const SLOTS = ['helm', 'amulet', 'cloak', 'wand', 'armor', 'orb', 'gloves', 'ring', 'belt', 'boots'];
+export const SLOT_NAMES = { ring: 'Gyűrű', amulet: 'Amulett', cloak: 'Köpeny', wand: 'Pálca', helm: 'Süveg', armor: 'Köntös', orb: 'Gömb', gloves: 'Kesztyű', belt: 'Öv', boots: 'Csizma' };
+/**
+ * The six slots added in v11 carry smaller numbers than the four classic relics, so a full set
+ * roughly doubles (not multiplies) the power of gear. `lean`: affixes the slot favours, `p`: how often.
+ */
+const SLOT_RULES = {
+  helm: { mul: 0.65, p: 0.7, lean: ['int', 'mana', 'manaRegen'] },
+  armor: { mul: 0.75, p: 0.85, lean: ['hp', 'vit', 'str', 'hpRegen'] },
+  orb: { mul: 0.75, p: 1, lean: ['flame', 'lightning', 'frost', 'hellfire', 'mana', 'int'] },
+  gloves: { mul: 0.6, p: 0.7, lean: ['crit', 'dex', 'flame', 'lightning', 'frost', 'hellfire'] },
+  belt: { mul: 0.55, p: 0.7, lean: ['hp', 'vit', 'mana', 'hpRegen'] },
+  boots: { mul: 0.6, p: 0.85, lean: ['speed', 'dex'] },
+};
+export const slotMul = (slot) => (SLOT_RULES[slot] ? SLOT_RULES[slot].mul : 1);
 export const RARITY = {
   common: { name: 'Közönséges', color: '#e6e2d8', affixes: [1, 1], mul: 0.8, sell: 8 },
   magic: { name: 'Mágikus', color: '#6fa8ff', affixes: [2, 2], mul: 1.0, sell: 22 },
@@ -17,7 +30,7 @@ export const RARITY = {
   unique: { name: 'Egyedi', color: '#3fe0c5', affixes: [3, 3], mul: 1.45, sell: 160 },
 };
 export const RARITY_ORDER = ['common', 'magic', 'rare', 'legendary', 'unique'];
-export const BAG_MAX = 20;
+export const BAG_MAX = 30;
 export const MAX_UPGRADE = 5;
 /** Upgrade cap: +5, +8 once Alamahn has the Bastion plans, +10 after the forge of the capital. */
 export const maxUpgrade = () => (G.flags.forge10 ? 10 : G.flags.forge8 ? 8 : MAX_UPGRADE);
@@ -66,13 +79,15 @@ export function generateItem(ilvl, rarity = rollRarity(), legId = null) {
   if (uq) for (const k of UNIQUES[uq].affixes) keys.push(k === 'spell' ? pick(SPELL_KEYS) : k);
   else if (slot === 'wand') keys.push(pick(SPELL_KEYS));
   if (!uq && slot === 'cloak' && Math.random() < 0.7) keys.push(pick(['hp', 'vit', 'str', 'hpRegen']));
+  const rule = SLOT_RULES[slot];
+  if (!uq && rule && Math.random() < rule.p) keys.push(pick(rule.lean));
   while (keys.length < count) {
     const k = pick(AFFIX_KEYS);
     if (!keys.includes(k)) keys.push(k);
   }
   const affixes = keys.slice(0, count).map((k) => {
     const A = AFFIXES[k];
-    const v = Math.max(1, Math.round(rand(A.min(ilvl), A.max(ilvl)) * R.mul));
+    const v = Math.max(1, Math.round(rand(A.min(ilvl), A.max(ilvl)) * R.mul * slotMul(slot)));
     return { k, v };
   });
   let name = `${AFFIXES[affixes[0].k].prefix} ${SLOT_NAMES[slot]}`;
