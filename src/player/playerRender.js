@@ -8,12 +8,26 @@ import { TAU } from '../engine/utils.js';
 import { drawGlow } from '../engine/particles.js';
 import { Q } from '../engine/quality.js';
 import { GUILDS, guildId } from '../guild/guilds.js';
+import { RARITY } from '../loot/items.js';
 
 const INK = '#120c14';
 
 const GLOW_KIND = { flame: 'fire', lightning: 'spark', frost: 'frost', hellfire: 'ember', vortex: 'dark', ascend: 'gold' };
 // glow of the equipped wand's rarity around the hands
 const RARITY_GLOW = { magic: ['mana', 0.3], rare: ['gold', 0.34], legendary: ['fire', 0.42], ancient: ['ember', 0.5] };
+
+// worn gear is painted on the hero in the colour of its rarity
+const gearCol = (p, slot) => { const it = p.equip[slot]; return it ? (RARITY[it.rarity] || RARITY.common).color : null; };
+const GEAR_GLOW = { common: 'white', magic: 'mana', rare: 'gold', legendary: 'fire', unique: 'heal' };
+const gearGlow = (p, slot) => (p.equip[slot] ? GEAR_GLOW[p.equip[slot].rarity] || 'white' : null);
+const LEATHER = '#7a4d2c', STEEL = '#8f8c99', WOOD = '#5b3a1e';
+function gem(ctx, x, y, r, col) {
+  ctx.fillStyle = col; ctx.strokeStyle = INK; ctx.lineWidth = 0.9;
+  ctx.beginPath(); ctx.moveTo(x, y - r); ctx.lineTo(x + r * 0.8, y); ctx.lineTo(x, y + r); ctx.lineTo(x - r * 0.8, y); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = 'rgba(255,255,255,0.75)'; ctx.fillRect(x - r * 0.3, y - r * 0.5, r * 0.35, r * 0.35);
+}
+/** Tip of the staff held in the given hand. */
+const staffTip = (a, f) => [a.hx + f * 3.5, a.hy - 21];
 
 // ---------- renderer-side animation state ----------
 const cape = [{ x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }]; // offsets of the 3 cape segments (lag behind the body)
@@ -88,7 +102,7 @@ function armPose(p, time, bob) {
   return arms;
 }
 
-function drawArm(ctx, a, L, time) {
+function drawArm(ctx, a, L, time, gear) {
   // two-bone arm: the elbow bends outwards and slightly down
   const mx = (a.sx + a.hx) / 2 + a.side * 4, my = (a.sy + a.hy) / 2 + 4;
   ctx.lineCap = 'round';
@@ -122,7 +136,30 @@ function drawArm(ctx, a, L, time) {
   ctx.fillStyle = L.skin;
   ctx.strokeStyle = INK;
   ctx.lineWidth = 1;
+  const near = a.side === gear.f;
+  if (gear.wand && a.upper && near && !L.daggers) {
+    // the staff stands in the leading upper hand, its head set with a gem
+    const [tx, ty] = staffTip(a, gear.f), bx = a.hx - gear.f * 2, by = a.hy + 11;
+    ctx.strokeStyle = INK; ctx.lineWidth = 4.2; ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(tx, ty + 3); ctx.stroke();
+    ctx.strokeStyle = WOOD; ctx.lineWidth = 2.4; ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(tx, ty + 3); ctx.stroke();
+    ctx.strokeStyle = gear.wand; ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.moveTo(tx - 3.4, ty + 5); ctx.lineTo(tx - 1.5, ty + 1.5); ctx.moveTo(tx + 3.4, ty + 5); ctx.lineTo(tx + 1.5, ty + 1.5); ctx.stroke();
+    gem(ctx, tx, ty, 3.6, gear.wand);
+  }
+  if (gear.gloves) {
+    // leather glove with a cuff in the colour of its rarity
+    const kx = mx + (a.hx - mx) * 0.62, ky = my + (a.hy - my) * 0.62, lx = mx + (a.hx - mx) * 0.8, ly = my + (a.hy - my) * 0.8;
+    ctx.lineCap = 'butt';
+    ctx.strokeStyle = INK; ctx.lineWidth = (L.armor ? 4.8 : 3.4) + 3; ctx.beginPath(); ctx.moveTo(kx, ky); ctx.lineTo(lx, ly); ctx.stroke();
+    ctx.strokeStyle = gear.gloves; ctx.lineWidth = (L.armor ? 4.8 : 3.4) + 1.4; ctx.beginPath(); ctx.moveTo(kx, ky); ctx.lineTo(lx, ly); ctx.stroke();
+    ctx.lineCap = 'round';
+    ctx.fillStyle = LEATHER; ctx.strokeStyle = INK; ctx.lineWidth = 1;
+  }
   ctx.beginPath(); ctx.arc(a.hx, a.hy, L.armor ? 4.8 : 3.6, 0, TAU); ctx.fill(); ctx.stroke();
+  if (gear.ring && !a.upper && near) {
+    ctx.strokeStyle = gear.ring; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(a.hx, a.hy, L.armor ? 3.4 : 2.4, 0.4, 2.7); ctx.stroke();
+  }
   if (L.armor) {
     ctx.strokeStyle = L.rune; ctx.lineWidth = 1;
     ctx.beginPath(); ctx.moveTo(a.hx - 2.4, a.hy - 0.5); ctx.lineTo(a.hx + 2.4, a.hy - 0.5); ctx.stroke();
@@ -135,7 +172,7 @@ function drawArm(ctx, a, L, time) {
     ctx.quadraticCurveTo(a.hx + lean * 2.2, a.hy + dir * 8, tx, ty);
     ctx.quadraticCurveTo(a.hx + lean * 0.6, a.hy + dir * 9, a.hx + 1.6, a.hy + dir * 2);
     ctx.closePath(); ctx.fill(); ctx.stroke();
-    ctx.strokeStyle = L.rune; ctx.lineWidth = 1;
+    ctx.strokeStyle = gear.wand || L.rune; ctx.lineWidth = gear.wand ? 1.8 : 1;
     ctx.beginPath(); ctx.moveTo(a.hx - 3, a.hy + dir * 2); ctx.lineTo(a.hx + 3, a.hy + dir * 2); ctx.stroke();
   } else if (L.leaves) {
     ctx.fillStyle = L.rune;
@@ -169,7 +206,7 @@ function drawGhosts(ctx, p, time, f, rgb) {
   }
 }
 
-function drawCape(ctx, L, chain, bob, sw, f) {
+function drawCape(ctx, L, chain, bob, sw, f, trim) {
   // shoulders -> three lagging segments -> torn hem
   const topY = -39 - bob;
   const [c0, c1, c2] = chain;
@@ -198,6 +235,13 @@ function drawCape(ctx, L, chain, bob, sw, f) {
   ctx.moveTo(xs[0] - 5, ys[0] + 4);
   ctx.quadraticCurveTo(xs[1] - 8, ys[1], xs[3] - 8, ys[3] - 7);
   ctx.stroke();
+  if (trim) {
+    // a worn cloak gets a border in the colour of its rarity
+    ctx.strokeStyle = trim; ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    for (const s of [-1, 1]) for (let i = 0; i < 4; i++) { const x = xs[i] + s * (half[i] - 1.6), y = ys[i] - (i === 3 ? 4 : 0); if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); }
+    ctx.stroke();
+  }
   // rune embroidery along both edges of the cloak: chevron, bar and cross glyphs
   ctx.strokeStyle = L.rune; ctx.lineWidth = 1; ctx.globalAlpha *= 0.85;
   ctx.beginPath();
@@ -499,14 +543,25 @@ function drawHero(ctx, p, time, id, chain, still) {
   ctx.moveTo(4, -12); ctx.lineTo(4 - sw * 5, -1 - Math.max(0, -sw) * 3);
   ctx.stroke();
   // boots
-  ctx.fillStyle = '#0c090c';
-  ctx.beginPath(); ctx.ellipse(-4 + sw * 5 + f, -1 - Math.max(0, sw) * 3, 3.6, 2.2, 0, 0, TAU); ctx.ellipse(4 - sw * 5 + f, -1 - Math.max(0, -sw) * 3, 3.6, 2.2, 0, 0, TAU); ctx.fill();
+  const gear = { f, wand: gearCol(p, 'wand'), gloves: gearCol(p, 'gloves'), ring: gearCol(p, 'ring') };
+  const bootC = gearCol(p, 'boots');
+  const feet = [[-4 + sw * 5 + f, -1 - Math.max(0, sw) * 3], [4 - sw * 5 + f, -1 - Math.max(0, -sw) * 3]];
+  ctx.fillStyle = bootC ? LEATHER : '#0c090c';
+  ctx.beginPath(); for (const [x, y] of feet) ctx.ellipse(x, y, bootC ? 4.2 : 3.6, bootC ? 2.6 : 2.2, 0, 0, TAU); ctx.fill();
+  if (bootC) {
+    // boot shafts with a turned-down cuff
+    ctx.strokeStyle = INK; ctx.lineWidth = 0.9; ctx.beginPath(); for (const [x, y] of feet) { ctx.moveTo(x + 4.2, y); ctx.ellipse(x, y, 4.2, 2.6, 0, 0, TAU); } ctx.stroke();
+    ctx.lineCap = 'butt';
+    ctx.strokeStyle = LEATHER; ctx.lineWidth = 6.4; ctx.beginPath(); for (const [x, y] of feet) { ctx.moveTo(x - f, y - 1); ctx.lineTo(x - f, y - 5.5); } ctx.stroke();
+    ctx.strokeStyle = bootC; ctx.lineWidth = 7.2; ctx.beginPath(); for (const [x, y] of feet) { ctx.moveTo(x - f, y - 5); ctx.lineTo(x - f, y - 6.8); } ctx.stroke();
+    ctx.lineCap = 'round';
+  }
 
-  drawCape(ctx, L, chain, bob, sw, f);
+  drawCape(ctx, L, chain, bob, sw, f, gearCol(p, 'cloak'));
 
   const arms = armPose(p, time, bob);
   // arms on the far side go behind the body
-  for (const a of arms) if (a.side !== f && !raised) drawArm(ctx, a, L, time);
+  for (const a of arms) if (a.side !== f && !raised) drawArm(ctx, a, L, time, gear);
 
   // tunic with a torn hem
   const hem = sw * 2;
@@ -542,17 +597,42 @@ function drawHero(ctx, p, time, id, chain, still) {
     ctx.stroke();
     ctx.globalAlpha /= 0.8;
   }
+  const armorC = gearCol(p, 'armor'), beltC = gearCol(p, 'belt'), amuC = gearCol(p, 'amulet');
+  if (armorC) {
+    // worn robe armour: steel shoulder guards and a collar yoke edged in the rarity colour
+    ctx.fillStyle = STEEL; ctx.strokeStyle = INK; ctx.lineWidth = 1.2;
+    if (!L.armor) for (const s of [-1, 1]) { ctx.beginPath(); ctx.ellipse(s * 11, -37 - bob, 5, 3.5, s * 0.3, 0, TAU); ctx.fill(); ctx.stroke(); }
+    ctx.strokeStyle = armorC; ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    for (const s of [-1, 1]) { ctx.moveTo(s * 15, -36 - bob); ctx.quadraticCurveTo(s * 11, -32.5 - bob, s * 7, -35 - bob); }
+    ctx.moveTo(-8, -37.5 - bob); ctx.lineTo(0, -33.5 - bob); ctx.lineTo(8, -37.5 - bob);
+    ctx.stroke();
+  }
   // belt with buckle, stitched patch
-  ctx.fillStyle = '#6b5532';
-  ctx.fillRect(-11, -24 - bob * 0.6, 22, 3);
-  ctx.fillStyle = L.rune;
-  ctx.fillRect(-2 + f * 3, -25 - bob * 0.6, 4, 5);
+  ctx.fillStyle = beltC ? '#3f2c1a' : '#6b5532';
+  ctx.fillRect(-11, -24 - bob * 0.6 - (beltC ? 0.6 : 0), 22, beltC ? 4.2 : 3);
+  if (beltC) {
+    ctx.fillStyle = beltC;
+    for (const x of [-8.5, -5, 5, 8.5]) ctx.fillRect(x - 0.7, -23.2 - bob * 0.6, 1.4, 1.6);
+    ctx.strokeStyle = INK; ctx.lineWidth = 0.9;
+    ctx.fillRect(-3 + f * 3, -26 - bob * 0.6, 6, 7); ctx.strokeRect(-3 + f * 3, -26 - bob * 0.6, 6, 7);
+    ctx.fillStyle = '#1a1210'; ctx.fillRect(-1.2 + f * 3, -24 - bob * 0.6, 2.4, 3);
+  } else {
+    ctx.fillStyle = L.rune;
+    ctx.fillRect(-2 + f * 3, -25 - bob * 0.6, 4, 5);
+  }
   ctx.strokeStyle = 'rgba(200,180,190,0.3)';
   ctx.lineWidth = 1;
   ctx.beginPath(); ctx.moveTo(-8, -18); ctx.lineTo(-5, -14); ctx.moveTo(-8, -14); ctx.lineTo(-5, -18); ctx.stroke();
   // cape clasp on the collar
   ctx.fillStyle = L.rune;
   ctx.beginPath(); ctx.arc(f * 1.5, -37 - bob, 2.4, 0, TAU); ctx.fill();
+  if (amuC) {
+    // amulet on a thin chain
+    ctx.strokeStyle = '#d9b65a'; ctx.lineWidth = 0.9;
+    ctx.beginPath(); ctx.moveTo(f * 1.5 - 5, -37 - bob); ctx.lineTo(f * 1.5, -30.5 - bob); ctx.lineTo(f * 1.5 + 5, -37 - bob); ctx.stroke();
+    gem(ctx, f * 1.5, -29.5 - bob, 2.8, amuC);
+  }
 
   // oversized head
   const hx = f * 2 + ax * 1.5, hy = -51 - bob + ay * 1.2;
@@ -560,9 +640,26 @@ function drawHero(ctx, p, time, id, chain, still) {
   const lowHp = p.hp < p.d.maxHp * 0.3;
   const eyeA = lowHp ? 0.5 + Math.sin(time * 13) * 0.2 + Math.sin(time * 31) * 0.12 : 1;
   const [ex, ey, eyeGap] = drawHead(ctx, L, chain, hx, hy, f, ax, ay, time, eyeCol, eyeA);
+  const helmC = gearCol(p, 'helm'), orbC = gearCol(p, 'orb');
+  if (helmC) {
+    // circlet across the brow with a gem over the leading eye
+    ctx.lineCap = 'butt';
+    ctx.strokeStyle = INK; ctx.lineWidth = 4.2; ctx.beginPath(); ctx.ellipse(hx, hy - 3, 14, 9.5, 0, Math.PI * 1.13, Math.PI * 1.87); ctx.stroke();
+    ctx.strokeStyle = helmC; ctx.lineWidth = 2.6; ctx.beginPath(); ctx.ellipse(hx, hy - 3, 14, 9.5, 0, Math.PI * 1.14, Math.PI * 1.86); ctx.stroke();
+    ctx.lineCap = 'round';
+    gem(ctx, hx + f * 3, hy - 13, 3.2, helmC);
+  }
+  // the orb hovers behind the trailing shoulder
+  const orbX = -f * 23, orbY = -60 - bob + Math.sin(time * 2.4) * 2.5;
+  if (orbC) {
+    ctx.fillStyle = orbC; ctx.strokeStyle = INK; ctx.lineWidth = 1.1;
+    ctx.beginPath(); ctx.arc(orbX, orbY, 4.6, 0, TAU); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = 'rgba(8,6,12,0.35)'; ctx.beginPath(); ctx.arc(orbX + 1, orbY + 1.2, 3.2, 0, TAU); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.8)'; ctx.beginPath(); ctx.arc(orbX - 1.5, orbY - 1.6, 1.3, 0, TAU); ctx.fill();
+  }
 
   // near-side arms (or all four when raised to the sky)
-  for (const a of arms) if (a.side === f || raised) drawArm(ctx, a, L, time);
+  for (const a of arms) if (a.side === f || raised) drawArm(ctx, a, L, time, gear);
 
   // --- additive glows: eyes, hands, rune vortex, equipment, hit flash ---
   ctx.globalAlpha = 1;
@@ -585,6 +682,11 @@ function drawHero(ctx, p, time, id, chain, still) {
       drawGlow(ctx, K.main, a.hx, hy2 - 6 - fl, 3.6, 0.5);
       if (rg) drawGlow(ctx, rg[0], a.hx, a.hy, 8 + Math.sin(time * 3 + a.i) * 1.2, rg[1]);
     }
+  }
+  if (orbC) drawGlow(ctx, gearGlow(p, 'orb'), orbX, orbY, 10 + Math.sin(time * 4) * 1.5, 0.6);
+  if (gear.wand && !L.daggers && !raised) {
+    const lead = arms.find((a) => a.upper && a.side === f), [tx, ty] = staffTip(lead, f);
+    drawGlow(ctx, gearGlow(p, 'wand'), tx, ty, 8 + Math.sin(time * 5) * 1.2, 0.6);
   }
   if (L.armor) {
     // the lava seams of the armour breathe

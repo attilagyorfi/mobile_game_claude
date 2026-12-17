@@ -161,3 +161,7 @@ Quest content and order are unchanged; balance was reworked on purpose.
 - **Ten-slot paper doll** and a 30-slot bag (was 20). Old saves load unchanged; the new slots simply start empty.
 - **Shaded item pictures**: every item type has its own gradient-shaded SVG picture tinted by rarity, replacing the line glyphs.
 - **Phone-size check**: the skill board and the inventory were run through emulated iPhone SE, iPhone 13, Pixel 7, Galaxy S9+ and iPhone 14 Pro Max landscape profiles with touch input; narrow screens keep the doll and the bag side by side and move the path tabs above the board.
+
+## Worn gear on the hero (v12)
+
+- Every equipped item is now painted on the hero sprite in the colour of its rarity: staff with a gemmed head in the leading hand (the shade's daggers get coloured guards instead), hovering orb, circlet, shoulder guards and collar, amulet, glove cuffs, ring, studded belt, cuffed boots and a cloak border. Purely cosmetic; nothing in the save changes.
