@@ -37,22 +37,86 @@ export function buildOutdoor(spec) {
   };
 
   // --- safe camp: palisade with a gate, fire, tents, torches ---
-  const C = spec.camp, gate = spec.gate === undefined ? -Math.PI / 2 : spec.gate;
+  // spec.campStyle picks the look: default palisade, 'marsh' (reed fence, stilt huts, lanterns,
+  // plank walks) or 'city' (walled stone courtyard with a gatehouse; expects a north or south gate).
+  const C = spec.camp, gate = spec.gate === undefined ? -Math.PI / 2 : spec.gate, style = spec.campStyle || 'palisade';
   const n = Math.round(C.r / 5.5);
+  const gu = [Math.cos(gate), Math.sin(gate)], gv = [-gu[1], gu[0]]; // gate frame: outward, along the wall
+  const local = (out, side) => [C.x + gu[0] * out + gv[0] * side, C.y + gu[1] * out + gv[1] * side];
+  const gateEnd = style === 'city' ? 0.96 : 0.3; // the city gatehouse replaces a wider arc of the ring
   for (let i = 0; i < n; i++) {
     const ang = (i / n) * TAU;
-    if (Math.abs(angleDiff(ang, gate)) < 0.3) continue;
-    P('stake', SPR.stake, C.x + Math.cos(ang) * C.r, C.y + Math.sin(ang) * C.r, 1, 16);
+    if (Math.abs(angleDiff(ang, gate)) < gateEnd) continue;
+    const x = C.x + Math.cos(ang) * C.r, y = C.y + Math.sin(ang) * C.r;
+    if (style === 'marsh') {
+      if (i % 5 === 0) P('stake', SPR.mossPost, x, y, 1, 16);
+      else P('stake', SPR.wicker[i % 3], x, y, 1, 16, i % 2 === 1);
+    } else if (style === 'city') {
+      // tall columns only on the far (gate) half, so nothing inside the yard is hidden
+      const back = Math.cos(angleDiff(ang, gate)) > -0.1;
+      if (i % 4 === 0) P('column', SPR.columns[back ? 0 : 1 + ((i >> 2) % 2)], x, y, back ? 1 : 0.85, 16);
+      else P('wall', SPR.courtWall[i % 3], x, y, 1, 16, i % 2 === 1);
+    } else P('stake', SPR.stake, x, y, 1, 16);
   }
+  if (style === 'city') {
+    // gatehouse: a straight front of bastion wall (one side intact, one crumbling) and short returns to the ring
+    const front = C.r - 14;
+    for (const s of [-1, 1]) {
+      const [wx, wy] = local(front, s * 175);
+      P('wall', SPR.walls[s > 0 ? 0 : 1], wx, wy, 1, 0, s < 0);
+      for (const d of [103, 138, 173, 208, 243]) { const [cx, cy] = local(front + 6, s * d); addCollider(a, { x: cx, y: cy, r: 20 }); }
+      const [kx, ky] = local(front - 8, s * 262);
+      if (s < 0) P('column', SPR.columns[0], kx, ky, 1.05, 22); else addCollider(a, { x: kx, y: ky, r: 22 });
+      [44, 82, 120].forEach((back, k) => { const [rx, ry] = local(front - back, s * 263); P('wall', SPR.courtWall[k], rx, ry, 1, 18, s < 0); });
+    }
+  }
+  // gate lights: torches on the palisade / gatehouse, lanterns on poles in the marsh
   for (const s of [-1, 1]) {
     const ang = gate + s * 0.34;
-    a.lights.push({ x: C.x + Math.cos(ang) * C.r, y: C.y + Math.sin(ang) * C.r + 2, r: 260, kind: 'torch', h: 78 });
+    let x = C.x + Math.cos(ang) * C.r, y = C.y + Math.sin(ang) * C.r + 2, h = 78;
+    if (style === 'marsh') { const side = -s * Math.sign(gv[0] || 1); P('lantern', SPR.lanternPole, x, y + 4, 1, 0, side < 0); x += side * 18; }
+    else if (style === 'city') { [x, y] = local(C.r - 14, s * 112); h = 112; }
+    a.lights.push({ x, y, r: 260, kind: 'torch', h });
   }
-  P('fire', SPR.campfire, C.x, C.y + 10, 1.2, 22);
-  a.lights.push({ x: C.x, y: C.y + 6, r: 560, kind: 'fire', h: 16, big: true });
-  (spec.tents || []).forEach(([dx, dy, flip], i) => P('tent', SPR.tents[i % 3], C.x + dx, C.y + dy, 0.95, 44, !!flip));
+  if (style === 'marsh') {
+    // lantern poles along the inside of the fence
+    for (const off of [1.62, -1.96, 3.32]) {
+      const x = C.x + Math.cos(gate + off) * (C.r - 26), y = C.y + Math.sin(gate + off) * (C.r - 26);
+      P('lantern', SPR.lanternPole, x, y, 1, 6);
+      a.lights.push({ x: x + 18, y, r: 170, kind: 'torch', h: 78 });
+    }
+  }
+  // hearth: always the big warm light of the sanctuary
+  if (style === 'city') {
+    P('hearth', SPR.fountainFire, C.x, C.y + 14, 0.82, 0);
+    addCollider(a, { x: C.x, y: C.y + 5, r: 22 }); // only the pedestal blocks, like the campfire it replaces
+  } else {
+    P('fire', SPR.campfire, C.x, C.y + 10, 1.2, 22);
+    if (style === 'marsh') P('tripod', SPR.tripod, C.x, C.y + 26, 1, 0);
+  }
+  a.lights.push({ x: C.x, y: C.y + 6, r: 560, kind: 'fire', h: style === 'city' ? 40 : 16, big: true });
+  // shelters: tents, stilt huts with a lean-to, or market stalls and a patched tent
+  const shelters = style === 'marsh' ? [[SPR.stiltHuts[0], 0.9, 36], [SPR.stiltHuts[1], 0.9, 36], [SPR.leanTo, 0.85, 34]]
+    : style === 'city' ? [[SPR.stallRed, 0.9, 36], [SPR.stallBlue, 0.9, 36], [SPR.tents[1], 0.75, 30]] : null;
+  (spec.tents || []).forEach(([dx, dy, flip], i) => {
+    if (!shelters) { P('tent', SPR.tents[i % 3], C.x + dx, C.y + dy, 0.95, 44, !!flip); return; }
+    const [sp, sc, half] = shelters[i % 3];
+    P('tent', sp, C.x + dx, C.y + dy, sc, 0, !!flip, [[-half, 30], [half, 30]]);
+  });
   a.npcs = spec.npcs || [];
   for (const npc of a.npcs) if (!npc.when) addCollider(a, { x: npc.x, y: npc.y - 3, r: 13 });
+  if (style === 'marsh') {
+    // plank walks over the mud: gate -> hearth -> waypoint, and out to the first two huts
+    const walk = (ax, ay, bx, by, skipA, skipB) => {
+      const len = Math.hypot(bx - ax, by - ay), rot = Math.atan2(by - ay, bx - ax);
+      for (let d = skipA, k = 0; d <= len - skipB; d += 46, k++) {
+        a.decals.push({ img: SPR.plank, x: ax + ((bx - ax) * d) / len + Math.sin(k * 2.3 + ax) * 3, y: ay + ((by - ay) * d) / len, rot: rot + Math.sin(k * 1.7 + ay) * 0.07, s: 1 });
+      }
+    };
+    walk(C.x + gu[0] * (C.r + 40), C.y + gu[1] * (C.r + 40), C.x, C.y, 0, 70);
+    walk(C.x, C.y, spec.waypoint.x, spec.waypoint.y, 70, 60);
+    (spec.tents || []).slice(0, 2).forEach(([dx, dy]) => walk(C.x, C.y, C.x + dx, C.y + dy + 20, 80, 50));
+  }
 
   // --- waypoint stone ---
   const W = spec.waypoint;

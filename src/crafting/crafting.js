@@ -9,21 +9,33 @@ export const RUNES = {
   ice: { name: 'Jégrúna', color: '#9fe6ff', desc: (lv) => `+${2 * lv}% kritikus esély` },
   blood: { name: 'Vérkő', color: '#e0465a', desc: (lv) => `+${30 * lv} Max HP` },
   ether: { name: 'Éterrúna', color: '#9a8cff', desc: (lv) => `+${lv} mana-regeneráció / mp` },
+  // ősrúnák: rare stones, mostly from champions and sealed chests
+  storm: { name: 'Viharrúna', color: '#c8b4ff', rare: true, desc: (lv) => `+${5 * lv}% sebzés: ${guild().spells.lightning.name}, ${guild().spells.frost.name}` },
+  wind: { name: 'Szélrúna', color: '#bff5d8', rare: true, desc: (lv) => `+${2 * lv}% mozgási sebesség` },
+  heart: { name: 'Szívrúna', color: '#ff9ab0', rare: true, desc: (lv) => `+${2 * lv} HP-regeneráció / mp` },
+  void: { name: 'Űrrúna', color: '#d05cff', rare: true, desc: (lv) => `+${6 * lv}% sebzés elitek, bajnokok és főellenségek ellen` },
 };
 export const RUNE_IDS = Object.keys(RUNES);
+export const COMMON_RUNE_IDS = RUNE_IDS.filter((k) => !RUNES[k].rare);
+export const RARE_RUNE_IDS = RUNE_IDS.filter((k) => RUNES[k].rare);
 export const RUNE_TIERS = ['', 'Csorba', 'Tiszta', 'Tökéletes'];
 export const runeKey = (k, lv) => `${k}${lv}`;
 export const runeName = (r) => `${RUNE_TIERS[r.lv]} ${RUNES[r.k].name}`;
 
 /** Bonuses of a socketed rune, in the keys used by stats.recalc(). */
 export function runeBonus(r, out) {
-  if (r.k === 'ember') { out.flame += 6 * r.lv; out.hellfire += 6 * r.lv; }
-  else if (r.k === 'ice') out.crit += 2 * r.lv;
-  else if (r.k === 'blood') out.hp += 30 * r.lv;
-  else if (r.k === 'ether') out.manaRegen += r.lv;
+  const add = (k, v) => { out[k] = (out[k] || 0) + v; };
+  if (r.k === 'ember') { add('flame', 6 * r.lv); add('hellfire', 6 * r.lv); }
+  else if (r.k === 'ice') add('crit', 2 * r.lv);
+  else if (r.k === 'blood') add('hp', 30 * r.lv);
+  else if (r.k === 'ether') add('manaRegen', r.lv);
+  else if (r.k === 'storm') { add('lightning', 5 * r.lv); add('frost', 5 * r.lv); }
+  else if (r.k === 'wind') add('speed', 2 * r.lv);
+  else if (r.k === 'heart') add('hpRegen', 2 * r.lv);
+  else if (r.k === 'void') add('bane', 6 * r.lv);
 }
 
-const SALVAGE = { common: [2, 0], magic: [4, 1], rare: [8, 3], legendary: [20, 10] };
+const SALVAGE = { common: [2, 0], magic: [4, 1], rare: [8, 3], legendary: [20, 10], unique: [16, 8] };
 
 export function salvageYield(it) {
   const [d, o] = SALVAGE[it.rarity];
@@ -43,7 +55,7 @@ export function salvage(id) {
 }
 
 export function upgradeCost(it) {
-  const n = (it.up || 0) + 1, r = RARITY_ORDER.indexOf(it.rarity) + 1;
+  const n = (it.up || 0) + 1, r = Math.min(4, RARITY_ORDER.indexOf(it.rarity) + 1);
   return { gold: 50 * n * r, dust: 3 * n + r, ore: Math.max(0, n * r - 2) };
 }
 
@@ -61,7 +73,7 @@ export function upgradeItem(it) {
   return true;
 }
 
-export const canSocket = (it) => it.rarity === 'rare' || it.rarity === 'legendary';
+export const canSocket = (it) => it.rarity === 'rare' || it.rarity === 'legendary' || it.rarity === 'unique';
 export const socketCost = (lv) => 120 * lv;
 
 export function addRune(k, lv) {

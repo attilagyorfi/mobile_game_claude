@@ -5,6 +5,8 @@ import { G } from '../engine/state.js';
 import { world, freeSpot } from '../world/world.js';
 import { spawnEnemy } from './enemies.js';
 import { qState } from '../quests/quests.js';
+import { scaledLevel, bossLevel, areaMaxLevel } from '../engine/balance.js';
+import { CHAMPIONS } from './champions.js';
 
 // [x, y, level, types ('*' = elite), optional patrol target]
 const WASTE_PACKS = [
@@ -59,10 +61,17 @@ let tick = 0;
 function spawnSlot(pack, slot, fresh) {
   const [x, y] = freeSpot(pack.x, pack.y, pack.spread || 85, 16);
   const named = slot.elite && pack.named ? pack.named : null;
-  const e = spawnEnemy(slot.type, x, y, pack.L + (world.bonusL || 0), { elite: slot.elite, pack, slot, aggro: pack.aggro, patrol: pack.patrol, name: named ? named.name : undefined, tag: named ? named.tag : undefined, hpMul: world.hpMul });
+  const e = spawnEnemy(slot.type, x, y, scaledLevel(pack.L, world) + (world.bonusL || 0), { elite: slot.elite, pack, slot, aggro: pack.aggro, patrol: pack.patrol, name: named ? named.name : undefined, tag: named ? named.tag : undefined, hpMul: world.hpMul });
   if (fresh) e.spawnT = 0;
   slot.e = e;
   slot.deadAt = -1;
+}
+
+function spawnMini(c) {
+  const [x, y] = freeSpot(c.x, c.y, 70, 26);
+  c.e = spawnEnemy(c.type, x, y, bossLevel(c.L), { mini: c, name: c.name, tag: c.tag, hpMul: world.hpMul });
+  c.e.spawnT = 0;
+  c.deadAt = -1;
 }
 
 /** (Re)create every enemy of the current area. Must be called after setArea(). */
@@ -73,14 +82,17 @@ export function populateArea() {
   if (spec && !a.packs.length) {
     a.packs = spec.map(([x, y, L, types, pt, named]) => ({ x, y, L, types, patrol: pt ? [[x, y], pt] : null, named: named || null }));
   }
+  if (!a.minis) a.minis = (CHAMPIONS[a.id] || []).map((c) => ({ ...c }));
+  a.maxL = areaMaxLevel(a);
   for (const pack of a.packs) {
     pack.slots = pack.types.map((t) => ({ type: t.replace('*', ''), elite: t.endsWith('*'), e: null, deadAt: -1 }));
     for (const s of pack.slots) spawnSlot(pack, s, true);
   }
   if (a.bossSpec && !G.flags[a.bossSpec.tag]) {
     const b = a.bossSpec;
-    spawnEnemy(b.type, b.x, b.y, b.L + (a.bonusL || 0), { name: b.name, tag: b.tag, variant: b.variant, hpMul: (b.hpMul || 1) * (a.hpMul || 1), endless: !!a.endless, legend: !!a.endless && Math.random() < 0.5 }).spawnT = 0;
+    spawnEnemy(b.type, b.x, b.y, bossLevel(b.L) + (a.bonusL || 0), { name: b.name, tag: b.tag, variant: b.variant, hpMul: (b.hpMul || 1) * (a.hpMul || 1), endless: !!a.endless, legend: !!a.endless && Math.random() < 0.5 }).spawnT = 0;
   }
+  for (const c of a.minis) spawnMini(c);
   a.malakor = null;
 }
 
@@ -93,11 +105,13 @@ export function updateSpawns(dt) {
     if (Math.hypot(p.x - pack.x, p.y - pack.y) < 1300) continue;
     for (const s of pack.slots) if (!s.e && s.deadAt >= 0 && G.time - s.deadAt > 150) spawnSlot(pack, s, true);
   }
+  // a fallen champion's place is taken after a good while
+  for (const c of a.minis) if (!c.e && c.deadAt >= 0 && G.time - c.deadAt > 480 && Math.hypot(p.x - c.x, p.y - c.y) > 1300) spawnMini(c);
   // the chapter boss waits on the ritual clearing once the last quest is active
   const B = a.id === 'waste' ? { type: 'malakor', quest: 'm4', flag: 'malakor', L: 9 } : a.arenaBoss;
   if (!B) return;
   const q = qState(B.quest);
   if ((q === 'active' || q === 'ready') && !G.flags[B.flag] && (!a.malakor || a.malakor.dead)) {
-    a.malakor = spawnEnemy(B.type, a.arena.x, a.arena.y, B.L, { tag: B.flag, aggro: 300 });
+    a.malakor = spawnEnemy(B.type, a.arena.x, a.arena.y, bossLevel(B.L), { tag: B.flag, aggro: 300 });
   }
 }

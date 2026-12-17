@@ -14,11 +14,11 @@ export const STAT_INFO = {
   dex: { name: 'Ügyesség', desc: 'Sebesség, kritikus esély, rövidebb töltési idők.' },
 };
 
-export const xpForLevel = (level) => Math.floor(60 * Math.pow(level, 1.5));
+export { xpForLevel } from '../engine/balance.js';
 
 /** Recalculate p.d (derived stats) and p.total (attributes incl. items). */
 export function recalc(p) {
-  const bonus = { str: 0, int: 0, vit: 0, dex: 0, hp: 0, mana: 0, flame: 0, lightning: 0, frost: 0, hellfire: 0, crit: 0, speed: 0, hpRegen: 0, manaRegen: 0 };
+  const bonus = { str: 0, int: 0, vit: 0, dex: 0, hp: 0, mana: 0, flame: 0, lightning: 0, frost: 0, hellfire: 0, crit: 0, speed: 0, hpRegen: 0, manaRegen: 0, bane: 0 };
   for (const slot in p.equip) {
     const it = p.equip[slot];
     if (!it) continue;
@@ -49,6 +49,7 @@ export function recalc(p) {
     cdr: clamp(t.dex * 0.01, 0, 0.4),
     spellBonus: { flame: bonus.flame + aura.fire + ca.fire, lightning: bonus.lightning, frost: bonus.frost, hellfire: bonus.hellfire + aura.fire + ca.fire },
     dashCd: gb.dashCd,
+    bane: bonus.bane / 100, // extra damage against elites, champions and bosses (void rune)
   };
   if (p.hp > p.d.maxHp) p.hp = p.d.maxHp;
   if (p.mana > p.d.maxMana) p.mana = p.d.maxMana;

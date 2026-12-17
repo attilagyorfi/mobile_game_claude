@@ -30,6 +30,8 @@ import { Q, loadPrefs, haptic } from './quality.js';
 import { updateFx, drawFxGround, drawFxAir, eachFxLight, clearFx } from '../fx/fx.js';
 import { updateAtmosphere, drawAtmosphere } from '../fx/atmosphere.js';
 import { drawTitleScene } from '../ui/titleScene.js';
+import { drawTownPortal } from '../world/townPortal.js';
+import { updateDungeon } from '../dungeon/dungeon.js';
 
 let canvas, ctx, stage;
 let last = 0;
@@ -83,7 +85,7 @@ function startGame(saved) {
   G.riftsClosed = saved ? saved.riftsClosed : {};
   G.pet = saved ? saved.pet : { active: null, owned: {}, auto: true, comp: { up: { atk: 0, hp: 0, spd: 0 }, auto: true } };
   applyGuildSpells();
-  G.run = saved ? saved.run : { kills: 0, bossKills: 0, deaths: 0, elites: 0 };
+  G.run = saved ? saved.run : { kills: 0, bossKills: 0, deaths: 0, elites: 0, minis: 0 };
   if (saved) { G.settings.debug = saved.settings.debug; G.settings.trackerHidden = saved.settings.trackerHidden; if (!G.settings.soundTouched) applySound(saved.settings); }
   else { G.settings.debug = false; G.settings.trackerHidden = false; }
   for (const id in areas) {
@@ -117,18 +119,19 @@ function applySound(st) {
 }
 
 /** Fade out, switch area, fade in. */
-function travel(to, x, y) {
+function travel(to, x, y, keep = false) {
   if (G.fade) return;
   sfx('portal');
-  G.fade = { t: 0, dur: 0.9, done: false, to, x, y };
+  G.fade = { t: 0, dur: 0.9, done: false, to, x, y, keep };
 }
 
-function switchArea(to, x, y) {
+function switchArea(to, x, y, keep) {
   const p = G.player;
   clearSpells(); clearParticles(); clearHazards(); clearFx();
   G.texts.length = 0;
   setArea(to);
-  if (world.kind === 'cave') { world.drops.length = 0; if (world.prepare) world.prepare(); populateArea(); } // caves are repopulated on every visit
+  // caves are repopulated on every visit - except when the hero steps back through a town portal
+  if (world.kind === 'cave' && !(keep && world.enemies.length)) { world.drops.length = 0; if (world.prepare) world.prepare(); populateArea(); }
   else if (!world.populated) { populateArea(); world.populated = true; }
   p.x = x; p.y = y; p.dashT = 0; p.cast = null; p.iframes = 1;
   petToPlayer();
@@ -285,7 +288,7 @@ function update(dt) {
     if (f) {
       // frozen while the screen fades between areas
       f.t += dt;
-      if (!f.done && f.t >= f.dur / 2) { f.done = true; switchArea(f.to, f.x, f.y); }
+      if (!f.done && f.t >= f.dur / 2) { f.done = true; switchArea(f.to, f.x, f.y, f.keep); }
       if (f.t >= f.dur) G.fade = null;
       common(dt);
       updateAudio(dt, false);
@@ -296,6 +299,7 @@ function update(dt) {
     updateSpells(dt);
     updateEnemies(dt);
     updateProjectiles(dt);
+    updateDungeon(dt, world);
     updateHazards(dt);
     updatePet(dt);
     updateComp(dt);
@@ -453,6 +457,7 @@ function render() {
   drawAreaGlow(ctx, x0, y0, x1, y1);
   drawPetGlow(ctx);
   drawCompGlow(ctx);
+  drawTownPortal(ctx, time);
   drawParticles(ctx, true);
   drawFxAir(ctx);
   drawSpellAir(ctx);

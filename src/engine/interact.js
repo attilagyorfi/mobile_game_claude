@@ -7,6 +7,7 @@ import { openChest } from '../chests/chests.js';
 import { qState, questEvent } from '../quests/quests.js';
 import { saveGame } from '../save/save.js';
 import { sfx } from '../audio/audio.js';
+import { townPortalHere, enterTownPortal } from '../world/townPortal.js';
 
 // anchors (Chapter II) and seals (Chapter III) reuse the rift mechanics
 const BREAK = {
@@ -78,12 +79,14 @@ export function updateInteract() {
     const d = Math.hypot(p.x - x, p.y - y);
     if (d < range && d < bd) { bd = d; best = { label, run, x, y }; }
   };
-  for (const c of a.chests) if (!G.chestsOpened[c.id]) offer(c.x, c.y, 62, 'Kinyitás', () => openChest(c));
+  for (const c of a.chests) if (!G.chestsOpened[c.id]) offer(c.x, c.y, 62, c.type === 'rune' ? 'Rúnazár megfejtése' : 'Kinyitás', () => (c.type === 'rune' ? G.hooks.openMenu('puzzle', c) : openChest(c)));
   for (const n of a.npcs) if (!n.when || n.when(G.flags)) offer(n.x, n.y, 70, 'Beszélgetés', () => G.hooks.openMenu('dialog', n.id));
   if (a.riftGate) offer(a.riftGate.x, a.riftGate.y + 8, 74, 'Dimenzió-hasadékok', () => {
     if (G.flags.xarthul) G.hooks.openMenu('riftgate');
     else { toast('A kapu néma. Csak akkor nyílik meg, ha az Űr Ura elbukott.', 2.8); sfx('deny'); }
   });
+  const tp = townPortalHere();
+  if (tp) offer(tp.px, tp.py, 66, 'Vissza a portálon', enterTownPortal);
   if (a.waypoint) offer(a.waypoint.x, a.waypoint.y, 78, 'Útpont', () => G.hooks.openMenu('waypoint'));
   for (const q of a.relics || []) if (!G.flags[q.flag]) offer(q.x, q.y, 72, q.label, () => takeRelic(q));
   for (const pt of a.portals) {

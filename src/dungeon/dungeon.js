@@ -1,14 +1,15 @@
-// Enterable caves (side dungeons). Each cave is a tile grid of rooms joined
-// by corridors, with wall torches, chests, enemy packs and a guardian.
+// Enterable caves (side dungeons). Each cave is a tile grid carved from its
+// own floor plan (see layouts.js / carve.js) and furnished here: wall torches,
+// chests, enemy packs, a champion half-way, hazards and a guardian.
 import { mulberry32, TAU } from '../engine/utils.js';
 import { G } from '../engine/state.js';
 import { newArea, addProp, addCollider, SPR } from '../world/world.js';
-import { DUNGEON_LAYOUTS } from '../chapters/maps.js';
-
-const CELL = 80;
-
-// cave mouth positions on the waste (mirrors CAVES in world.js; kept here to avoid an import cycle at load)
-const CAVES_XY = { catacomb: [2450, 2950], rift: [4050, 1950] };
+import { carveLayout, roomSpot, CELL } from './carve.js';
+import { CAVE_LAYOUTS } from './layouts.js';
+import { CAVE_CHAMPIONS, ABILITIES } from '../enemies/champions.js';
+import { addHazard } from '../elites/elites.js';
+import { dmgScale } from '../engine/balance.js';
+import { drawGlow } from '../engine/particles.js';
 
 // floor / wall tiles, wall face colours, torch-lit or rift-lit, minimap colour
 const THEMES = {
@@ -20,43 +21,7 @@ const THEMES = {
   forge: { floor: 'forgeFloor', wall: 'forgeWall', face: ['#5a3034', '#2e1518'], torch: false, map: '#5c3438' },
 };
 
-// rooms: [col, row, width, height] in cells
-const LAYOUTS = {
-  catacomb: {
-    name: 'Ősi Katakomba', cols: 34, rows: 26, theme: 'crypt', seed: 4041, chapter: 1, exit: { to: 'waste', x: CAVES_XY.catacomb[0], y: CAVES_XY.catacomb[1] + 96 }, enter: 'A rend halottai nyugtalanok',
-    rooms: { ent: [2, 20, 6, 4], a: [11, 19, 6, 5], b: [10, 10, 7, 5], c: [2, 11, 5, 4], d: [21, 11, 6, 5], e: [21, 20, 5, 4], boss: [23, 2, 8, 6], end: [15, 2, 5, 4] },
-    links: [['ent', 'a'], ['a', 'b'], ['b', 'c'], ['b', 'd'], ['d', 'e'], ['d', 'boss'], ['boss', 'end']],
-    packs: {
-      a: [4, ['skeleton', 'skeleton', 'skeleton', 'skeleton', 'hound']],
-      b: [4, ['skeleton', 'skeleton', 'wraith', 'wraith', 'skeleton']],
-      c: [4, ['skeleton', 'skeleton', 'skeleton']],
-      d: [5, ['skeleton', 'skeleton', 'wraith', 'skeleton*', 'hound']],
-      e: [5, ['hound', 'hound', 'hound', 'wraith']],
-      boss: [5, ['skeleton', 'skeleton', 'skeleton', 'wraith']],
-    },
-    chests: [{ id: 'c1', room: 'c', type: 'wood', level: 4 }, { id: 'c2', room: 'e', type: 'iron', level: 5 }],
-    boss: { type: 'boss', name: 'Csontőr, a Katakomba Őre', tag: 'catGuard', L: 5 },
-    pedestal: true,
-  },
-  rift: {
-    name: 'A Hasadék Barlangja', cols: 38, rows: 28, theme: 'rift', seed: 9092, chapter: 1, exit: { to: 'waste', x: CAVES_XY.rift[0], y: CAVES_XY.rift[1] + 96 }, enter: 'A levegő is idegen itt…',
-    rooms: { ent: [2, 22, 5, 4], a: [10, 20, 7, 6], b: [9, 10, 6, 6], c: [2, 11, 4, 4], d: [19, 12, 7, 6], e: [20, 22, 6, 4], f: [29, 16, 6, 6], boss: [27, 3, 9, 8], end: [19, 3, 4, 4] },
-    links: [['ent', 'a'], ['a', 'b'], ['b', 'c'], ['b', 'd'], ['a', 'e'], ['d', 'f'], ['e', 'f'], ['f', 'boss'], ['boss', 'end']],
-    packs: {
-      a: [7, ['scout', 'scout', 'scout', 'hound', 'hound']],
-      b: [7, ['wraith', 'wraith', 'wraith', 'scout', 'scout']],
-      c: [7, ['hound', 'hound', 'hound']],
-      d: [8, ['scout', 'scout', 'scout', 'wraith*', 'hound', 'hound']],
-      e: [8, ['skeleton', 'skeleton', 'skeleton', 'wraith', 'wraith']],
-      f: [8, ['hound*', 'hound', 'hound', 'scout', 'scout', 'scout']],
-      boss: [8, ['scout', 'scout', 'wraith', 'wraith']],
-    },
-    chests: [{ id: 'x1', room: 'c', type: 'iron', level: 8 }, { id: 'x2', room: 'boss', type: 'rune', level: 9, corner: true }],
-    boss: { type: 'boss', variant: 'rift', name: 'Xal’Thur, a Hasadék Őrzője', tag: 'riftGuard', L: 8, hpMul: 1.35 },
-  },
-};
-
-Object.assign(LAYOUTS, DUNGEON_LAYOUTS);
+const LAYOUTS = CAVE_LAYOUTS;
 export const DUNGEON_IDS = Object.keys(LAYOUTS);
 
 export function buildDungeon(id) {
@@ -70,26 +35,26 @@ export function buildDungeon(id) {
     pattern: SPR[T.floor], wallTile: SPR[T.wall], faceColor: T.face, mapColor: T.map,
     torches: [], chapter: L.chapter, exitTo: L.exit.to, enterText: L.enter || '', relics: [], ambient: 'cave',
   });
-  const data = new Uint8Array(L.cols * L.rows).fill(1);
-  const carve = (x, y, w, h) => {
-    for (let cy = y; cy < y + h; cy++) for (let cx = x; cx < x + w; cx++) if (cx > 0 && cy > 0 && cx < L.cols - 1 && cy < L.rows - 1) data[cx + cy * L.cols] = 0;
-  };
-  const centre = (r) => [r[0] + Math.floor(r[2] / 2), r[1] + Math.floor(r[3] / 2)];
-  const px = (r, fx = 0.5, fy = 0.5) => [(r[0] + r[2] * fx) * CELL, (r[1] + r[3] * fy) * CELL];
-  for (const k in L.rooms) carve(...L.rooms[k]);
-  for (const [k1, k2] of L.links) {
-    const [ax, ay] = centre(L.rooms[k1]), [bx, by] = centre(L.rooms[k2]);
-    carve(Math.min(ax, bx) - 1, ay - 1, Math.abs(bx - ax) + 2, 2); // horizontal leg
-    carve(bx - 1, Math.min(ay, by) - 1, 2, Math.abs(by - ay) + 2); // vertical leg
-  }
+  const { data } = carveLayout(L);
   a.grid = { cols: L.cols, rows: L.rows, cell: CELL, data };
+  const wall = (cx, cy) => cx < 0 || cy < 0 || cx >= L.cols || cy >= L.rows || data[cx + cy * L.cols] === 1;
+  /** A spot inside a room (fractions of its box), always on the floor. */
+  const px = (r, fx = 0.5, fy = 0.5) => roomSpot(L, data, r, fx, fy);
 
   const pillar = crypt ? SPR.pillarCrypt : SPR.pillarRift;
   for (const k in L.rooms) {
-    const r = L.rooms[k];
-    // wall torches (crypt) or glowing rift fissures (rift cave)
-    for (const fx of r[2] >= 6 ? [0.22, 0.78] : [0.5]) {
-      const tx = (r[0] + r[2] * fx) * CELL, ty = r[1] * CELL;
+    const r = L.rooms[k], plain = !r[4];
+    // wall torches (lit themes) or glowing fissures (rift-lit themes); a torch needs floor under a wall
+    const tops = [];
+    for (let cx = r[0]; cx < r[0] + r[2]; cx++) if (!wall(cx, r[1]) && wall(cx, r[1] - 1)) tops.push(cx);
+    const wants = r[2] >= 6 ? [0.22, 0.78] : [0.5];
+    const used = new Set();
+    for (const fx of tops.length ? wants : []) {
+      const want = r[0] + r[2] * fx - 0.5;
+      const cx = tops.reduce((b, c) => (Math.abs(c - want) < Math.abs(b - want) ? c : b));
+      if (used.has(cx)) continue;
+      used.add(cx);
+      const tx = (cx + 0.5) * CELL, ty = r[1] * CELL;
       if (crypt || k === 'ent' || k === 'end') { a.torches.push({ x: tx, y: ty }); a.lights.push({ x: tx, y: ty + 16, r: 250, kind: 'torch', h: 34 }); }
     }
     if (!crypt && k !== 'ent' && k !== 'end') {
@@ -102,14 +67,36 @@ export function buildDungeon(id) {
         return pts;
       }));
     }
-    // pillars in the corners of the larger chambers
-    if (r[2] >= 6 && r[3] >= 5 && k !== 'ent') {
+    // free-standing pillars in the corners of the larger plain chambers
+    if (plain && r[2] >= 6 && r[3] >= 5 && k !== 'ent') {
       for (const [fx, fy] of [[0.18, 0.3], [0.82, 0.3], [0.18, 0.86], [0.82, 0.86]]) { const [x, y] = px(r, fx, fy); addProp(a, 'pillar', pillar, x, y, 1, 22); }
     }
     for (let i = 0; i < 3; i++) { const [x, y] = px(r, 0.1 + rng() * 0.8, 0.15 + rng() * 0.75); a.decals.push({ img: SPR.decals[Math.floor(rng() * 3)], x, y, rot: rng() * TAU, s: 0.9 + rng() * 0.4 }); }
   }
-  if (L.theme === 'crypt') {
-    for (const k of ['b', 'd']) { const [x, y] = px(L.rooms[k], 0.5, 0.24); addProp(a, 'tomb', SPR.sarcophagus, x, y, 1.1, 30); }
+  for (const k of L.tombs || []) { const [x, y] = px(L.rooms[k], 0.5, 0.24); addProp(a, 'tomb', SPR.sarcophagus, x, y, 1.1, 30); }
+
+  // black water that slows the hero (flooded caves)
+  if (L.pools) {
+    a.pools = [];
+    for (const k of L.pools) {
+      const r = L.rooms[k];
+      for (let i = 0; i < (r[2] * r[3] >= 48 ? 2 : 1); i++) {
+        const [x, y] = px(r, 0.2 + rng() * 0.6, 0.25 + rng() * 0.55);
+        a.pools.push({ x, y, r: 70 + rng() * 55, ph: rng() * 6 });
+      }
+    }
+  }
+  // floor vents that erupt on a timer (forge fire, rift tears)
+  if (L.vents) {
+    a.vents = [];
+    for (const k of L.vents.rooms) {
+      const r = L.rooms[k];
+      for (const [fx, fy] of [[0.24, 0.3], [0.76, 0.72]]) {
+        const [x, y] = px(r, fx + (rng() - 0.5) * 0.12, fy + (rng() - 0.5) * 0.12);
+        const period = 4.2 + rng() * 2.4;
+        a.vents.push({ x, y, r: 84, period, t: rng() * period, kind: L.vents.kind });
+      }
+    }
   }
 
   // entrance and exit portals (both lead back in front of the cave mouth)
@@ -152,17 +139,36 @@ export function buildDungeon(id) {
     const [x, y] = c.corner ? px(L.rooms[c.room], 0.86, 0.18) : px(L.rooms[c.room], 0.5, 0.3);
     return { id: c.id, type: c.type, level: c.level, x, y };
   });
+  if (L.rooms.sec) { const [x, y] = px(L.rooms.sec, 0.5, 0.5); a.lights.push({ x, y, r: 200, kind: 'portal', h: 20 }); }
   for (const k in L.packs) {
     const [x, y] = px(L.rooms[k], 0.5, k === 'boss' ? 0.62 : 0.55);
     a.packs.push({ x, y, L: L.packs[k][0], types: L.packs[k][1], spread: Math.min(L.rooms[k][2], L.rooms[k][3]) * CELL * 0.3, aggro: 270 });
   }
+  // the champion of the cave holds the chamber half-way to the guardian
+  if (L.rooms.mid && CAVE_CHAMPIONS[id]) { const [x, y] = px(L.rooms.mid, 0.5, 0.5); a.minis = [{ ...CAVE_CHAMPIONS[id], x, y }]; }
   const [bx, by] = px(L.rooms.boss, 0.5, 0.4);
   a.bossSpec = { ...L.boss, x: bx, y: by };
   if (L.endless) a.prepare = () => prepareEndless(a);
   return a;
 }
 
+/** Floor vents of the current cave: warn, then erupt (only near the hero). */
+export function updateDungeon(dt, a) {
+  if (!a.vents) return;
+  const p = G.player, L = a.maxL || 10;
+  for (const v of a.vents) {
+    if (Math.abs(v.x - p.x) > 760 || Math.abs(v.y - p.y) > 520) continue;
+    v.t -= dt;
+    if (v.t > 0) continue;
+    v.t = v.period;
+    addHazard(v.x, v.y, v.r, 1.3, (8 + 2.2 * L) * dmgScale(L), v.kind);
+  }
+}
+
 const ENDLESS_POOL = ['voidling', 'voidling', 'ripper', 'devourer', 'paladin', 'hunter', 'knight', 'summoner', 'bog', 'wraith', 'hound'];
+const ENDLESS_GUARDIANS = ['boneguard', 'riftwarden', 'sanctumguard', 'cryptlord', 'archivist', 'forgelord'];
+const ENDLESS_CHAMPS = ['ripper', 'paladin', 'devourer', 'knight', 'hunter'];
+const ENDLESS_CHAMP_NAMES = ['A Mélység Bajnoka', 'Az Űr Hóhéra', 'A Csend Vadásza', 'Szilánkszívű'];
 const ENDLESS_BOSSES = ['A Hasadék Őre', 'Az Éhező Mélység', 'Csillagtalan Őrszem', 'A Csend Hírnöke', 'Űrből Szőtt Zsarnok', 'Az Utolsó Visszhang'];
 
 /** Endless Dimension Rifts: every visit re-rolls packs, guardian and chests for the current depth. */
@@ -182,7 +188,11 @@ function prepareEndless(a) {
     pk.types = Array.from({ length: n }, () => pick(ENDLESS_POOL));
     if (Math.random() < Math.min(0.85, 0.25 + 0.06 * depth)) pk.types[0] += '*';
   }
-  a.bossSpec = { ...a.bossSpec, L: base + 1, variant: Math.random() < 0.5 ? 'rift' : null, name: `${pick(ENDLESS_BOSSES)} (${depth}. mélység)`, hpMul: 1.9 + 0.1 * depth };
+  a.bossSpec = { ...a.bossSpec, L: base + 1, type: pick(ENDLESS_GUARDIANS), name: `${pick(ENDLESS_BOSSES)} (${depth}. mélység)`, hpMul: 1.9 + 0.1 * depth };
+  // a fresh champion with a random kit on every level
+  const kits = Object.keys(ABILITIES).filter((k) => k !== 'frenzy' && k !== 'summon').sort(() => Math.random() - 0.5).slice(0, 2);
+  if (Math.random() < 0.5) kits.push('frenzy');
+  Object.assign(a.minis[0], { type: pick(ENDLESS_CHAMPS), L: base, kit: kits, name: `${pick(ENDLESS_CHAMP_NAMES)} (${depth}. mélység)` });
   for (const c of a.chests) { delete G.chestsOpened[c.id]; c.level = base; }
 }
 
@@ -228,6 +238,22 @@ export function drawCaveTiles(ctx, a, x0, y0, x1, y1) {
         if (isWall(g, cx, cy + 1)) ctx.fillRect(x, y + cs - 9, cs, 9);
       }
     }
+  }
+  // floor vents: a cracked grate that glows brighter as the eruption nears
+  for (const v of a.vents || []) {
+    if (v.x < x0 - 90 || v.x > x1 + 90 || v.y < y0 - 90 || v.y > y1 + 90) continue;
+    const k = 1 - Math.min(1, v.t / v.period), fire = v.kind === 'fire';
+    ctx.fillStyle = 'rgba(8,5,6,0.8)';
+    ctx.beginPath(); ctx.ellipse(v.x, v.y, 30, 22, 0, 0, TAU); ctx.fill();
+    ctx.strokeStyle = fire ? `rgba(255,${Math.round(90 + k * 90)},40,${0.35 + k * 0.6})` : `rgba(190,90,255,${0.35 + k * 0.6})`;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.ellipse(v.x, v.y, 30, 22, 0, 0, TAU);
+    ctx.moveTo(v.x - 22, v.y - 8); ctx.lineTo(v.x + 6, v.y + 2); ctx.lineTo(v.x + 24, v.y - 6);
+    ctx.moveTo(v.x - 14, v.y + 12); ctx.lineTo(v.x + 6, v.y + 2);
+    ctx.stroke();
+    ctx.globalCompositeOperation = 'lighter';
+    drawGlow(ctx, fire ? 'fire' : 'dark', v.x, v.y, 34 + k * 26, 0.25 + k * 0.5);
+    ctx.globalCompositeOperation = 'source-over';
   }
   ctx.strokeStyle = '#3a2616'; ctx.lineWidth = 4; ctx.lineCap = 'round';
   for (const t of a.torches) {

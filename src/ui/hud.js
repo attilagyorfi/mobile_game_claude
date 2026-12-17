@@ -155,6 +155,13 @@ function icon(ctx, id, r, color) {
     ctx.fillStyle = '#e8dcc0'; ctx.fillRect(-3.5, -13, 7, 9);
     ctx.fillStyle = '#6b4a2a'; ctx.fillRect(-4.5, -16, 9, 4);
     ctx.fillStyle = 'rgba(255,255,255,0.5)'; ctx.beginPath(); ctx.arc(-2.5, 6, 2.4, 0, TAU); ctx.fill();
+  } else if (id === 'scroll') {
+    // rolled parchment with a seal
+    ctx.save(); ctx.rotate(-0.4);
+    ctx.fillRect(-11, -7, 22, 14);
+    ctx.fillStyle = '#8a7650'; ctx.fillRect(-14, -9, 4, 18); ctx.fillRect(10, -9, 4, 18);
+    ctx.restore();
+    ctx.fillStyle = '#2a8fc8'; ctx.beginPath(); ctx.arc(0, 0, 4, 0, TAU); ctx.fill();
   } else if (id === 'pet') {
     // paw print
     ctx.beginPath(); ctx.ellipse(0, 5, 8, 6.5, 0, 0, TAU); ctx.fill();
@@ -187,7 +194,7 @@ function button(ctx, b, time) {
   const cost = isSpell && !locked ? manaCost(b.id) : 0;
   const noMana = isSpell && !locked && p.mana < cost;
   const pressed = (input.pressed[b.id] || 0) > 0 || (b.id === 'attack' && p.flameOn);
-  const color = b.id === 'dash' ? '#d9c9a4' : b.id === 'potion' ? '#c9282a' : b.id === 'manapotion' ? '#3a66e0' : b.id === 'comp' ? COMPS[pe.id].color : isPet ? PETS[G.pet.active].color : SPELLS[spellId].color;
+  const color = b.id === 'dash' ? '#d9c9a4' : b.id === 'potion' ? '#c9282a' : b.id === 'manapotion' ? '#3a66e0' : b.id === 'scroll' ? '#d9c9a0' : b.id === 'comp' ? COMPS[pe.id].color : isPet ? PETS[G.pet.active].color : SPELLS[spellId].color;
 
   // gold flash at the moment a cooldown ends
   const st = btnFx[b.id] || (btnFx[b.id] = { cd: 0, ready: -9 });
@@ -249,8 +256,8 @@ function button(ctx, b, time) {
       ctx.fillStyle = noMana ? '#ff6a6a' : '#7fb0ff';
       ctx.fillText(cost, 0, b.r + 7 * s);
     }
-    if (b.id === 'potion' || b.id === 'manapotion') {
-      const n = b.id === 'potion' ? p.potions : p.manaPotions;
+    if (b.id === 'potion' || b.id === 'manapotion' || b.id === 'scroll') {
+      const n = b.id === 'potion' ? p.potions : b.id === 'scroll' ? p.scrolls : p.manaPotions;
       ctx.font = `700 ${Math.round(12 * s)}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,0.9)';
       ctx.strokeText(n, b.r * 0.7, b.r * 0.62);
@@ -495,7 +502,7 @@ export function drawHUD(ctx, time) {
     const left = (G.pet.active ? 300 : 252) + 10 * s, right = M.x - 96 * s;
     const bw2 = clamp(right - left, 120 * s, 340 * s), bx2 = Math.max(left, (left + right) / 2 - bw2 / 2), by2 = 24 * s, bh2 = 11 * s;
     ctx.font = `700 ${Math.round(13 * s)}px ${SERIF}`; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
-    outlined(ctx, fit(ctx, boss.name, bw2 + 40 * s), bx2 + bw2 / 2, by2 - 5 * s, '#e0a8ff');
+    outlined(ctx, fit(ctx, `${boss.name} · ${boss.L}. szint`, bw2 + 40 * s), bx2 + bw2 / 2, by2 - 5 * s, boss.mini ? '#ffb070' : '#e0a8ff');
     ctx.fillStyle = 'rgba(8,6,5,0.9)'; ctx.fillRect(bx2 - 3, by2 - 3, bw2 + 6, bh2 + 6);
     ctx.strokeStyle = '#8a6d3a'; ctx.lineWidth = 1.5; ctx.strokeRect(bx2 - 3, by2 - 3, bw2 + 6, bh2 + 6);
     const bg = ctx.createLinearGradient(0, by2, 0, by2 + bh2);

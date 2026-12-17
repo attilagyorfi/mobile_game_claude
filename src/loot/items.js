@@ -1,9 +1,11 @@
 // Item (relic) generation: 4 slots, 4 rarities, random affixes.
-// Optional item fields (v3): up (upgrade level 0..5), rune ({ k, lv }), leg (legendary id).
+// Optional item fields (v3): up (upgrade level 0..5), rune ({ k, lv }), leg (legendary id);
+// v8: uq (unique id) on items of the 'unique' rarity.
 import { G } from '../engine/state.js';
 import { rand, randInt, pick } from '../engine/utils.js';
 import { LEGENDARIES, LEGENDARY_IDS } from '../legendaries/legendaries.js';
 import { guild } from '../guild/guilds.js';
+import { UNIQUES, UNIQUE_IDS } from './uniques.js';
 
 export const SLOTS = ['ring', 'amulet', 'cloak', 'wand'];
 export const SLOT_NAMES = { ring: 'Gyűrű', amulet: 'Amulett', cloak: 'Köpeny', wand: 'Pálca' };
@@ -12,8 +14,9 @@ export const RARITY = {
   magic: { name: 'Mágikus', color: '#6fa8ff', affixes: [2, 2], mul: 1.0, sell: 22 },
   rare: { name: 'Ritka', color: '#ffd84a', affixes: [3, 4], mul: 1.3, sell: 55 },
   legendary: { name: 'Legendás', color: '#ff8a1e', affixes: [4, 4], mul: 1.5, sell: 180 },
+  unique: { name: 'Egyedi', color: '#3fe0c5', affixes: [3, 3], mul: 1.45, sell: 160 },
 };
-export const RARITY_ORDER = ['common', 'magic', 'rare', 'legendary'];
+export const RARITY_ORDER = ['common', 'magic', 'rare', 'legendary', 'unique'];
 export const BAG_MAX = 20;
 export const MAX_UPGRADE = 5;
 /** Upgrade cap: +5, +8 once Alamahn has the Bastion plans, +10 after the forge of the capital. */
@@ -55,12 +58,14 @@ export function rollRarity(bonus = 0) {
 export function generateItem(ilvl, rarity = rollRarity(), legId = null) {
   const R = RARITY[rarity];
   const leg = rarity === 'legendary' ? legId || pick(LEGENDARY_IDS) : null;
-  const slot = leg ? LEGENDARIES[leg].slot : pick(SLOTS);
+  const uq = rarity === 'unique' ? (UNIQUES[legId] ? legId : pick(UNIQUE_IDS)) : null;
+  const slot = leg ? LEGENDARIES[leg].slot : uq ? UNIQUES[uq].slot : pick(SLOTS);
   const count = randInt(R.affixes[0], R.affixes[1]);
   const keys = [];
-  // wands always carry a spell damage bonus, cloaks lean defensive
-  if (slot === 'wand') keys.push(pick(SPELL_KEYS));
-  if (slot === 'cloak' && Math.random() < 0.7) keys.push(pick(['hp', 'vit', 'str', 'hpRegen']));
+  // wands always carry a spell damage bonus, cloaks lean defensive; uniques have a fixed set
+  if (uq) for (const k of UNIQUES[uq].affixes) keys.push(k === 'spell' ? pick(SPELL_KEYS) : k);
+  else if (slot === 'wand') keys.push(pick(SPELL_KEYS));
+  if (!uq && slot === 'cloak' && Math.random() < 0.7) keys.push(pick(['hp', 'vit', 'str', 'hpRegen']));
   while (keys.length < count) {
     const k = pick(AFFIX_KEYS);
     if (!keys.includes(k)) keys.push(k);
@@ -73,14 +78,18 @@ export function generateItem(ilvl, rarity = rollRarity(), legId = null) {
   let name = `${AFFIXES[affixes[0].k].prefix} ${SLOT_NAMES[slot]}`;
   if (rarity === 'rare') name += ` – ${pick(SUFFIXES)}`;
   if (leg) name = LEGENDARIES[leg].name;
+  if (uq) name = UNIQUES[uq].name;
   const it = { id: `${Date.now().toString(36)}-${nextId++}`, slot, rarity, ilvl, name, affixes, up: 0, rune: null };
   if (leg) it.leg = leg;
+  if (uq) it.uq = uq;
   return it;
 }
 
 /** Affix value including the item's upgrade level (+10% per level). */
 export const affixValue = (it, a) => Math.max(1, Math.round(a.v * (1 + 0.1 * (it.up || 0))));
 export const describeAffix = (a, it) => (AFFIXES[a.k] ? AFFIXES[a.k].fmt(it ? affixValue(it, a) : a.v) : '');
-export const affixLabel = (k, v) => (AFFIXES[k] ? AFFIXES[k].fmt(v).replace(/^\+/, '') : k);
+// bonuses that only runes grant (shown in comparisons)
+const EXTRA = { bane: (v) => `${v}% sebzés elitek, bajnokok és főellenségek ellen` };
+export const affixLabel = (k, v) => (AFFIXES[k] ? AFFIXES[k].fmt(v).replace(/^\+/, '') : EXTRA[k] ? EXTRA[k](v) : k);
 export const itemName = (it) => (it.up ? `${it.name} +${it.up}` : it.name);
 export const sellValue = (item) => Math.round(RARITY[item.rarity].sell * (1 + item.ilvl * 0.2) * (1 + 0.25 * (item.up || 0)));

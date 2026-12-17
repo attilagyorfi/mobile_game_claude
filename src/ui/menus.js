@@ -19,7 +19,12 @@ import { drawHeroPortrait } from '../player/playerRender.js';
 import { SLOTS, SLOT_NAMES, RARITY, BAG_MAX, maxUpgrade, describeAffix, affixLabel, itemName, sellValue, generateItem } from '../loot/items.js';
 import { dropItem } from '../loot/drops.js';
 import { LEGENDARIES } from '../legendaries/legendaries.js';
-import { bagFull, findItem, equipFromBag, unequip, discard, compareItems } from '../inventory/inventory.js';
+import { UNIQUES } from '../loot/uniques.js';
+import { openChest } from '../chests/chests.js';
+import { startPuzzle, stopPuzzle, puzzleAct, puzzleChest, tplPuzzle, setPuzzleRender, forceNote } from '../minigames/puzzles.js';
+import { SCROLL_PRICE } from '../world/townPortal.js';
+import { MAX_SCROLLS } from '../loot/drops.js';
+import { bagFull, findItem, equipFromBag, unequip, discard, compareItems, itemScore, itemVerdict } from '../inventory/inventory.js';
 import { RUNES, runeName, salvageYield, salvage, upgradeCost, canUpgrade, upgradeItem, canSocket, socketCost, ownedRunes, socketRune, sellAllCommon } from '../crafting/crafting.js';
 import { saveGame, hasSave } from '../save/save.js';
 import { initAudio, sfx, setMuted, setAmbientOn } from '../audio/audio.js';
@@ -47,6 +52,7 @@ const head = (title) => `<div class="phead"><h2>${title}</h2><button class="x" d
 
 export function initMenus(handlers) {
   H = handlers;
+  setPuzzleRender(() => { if (current === 'puzzle') render(); });
   overlay = document.getElementById('overlay');
   panel = document.getElementById('panel');
   topbar = document.getElementById('topbar');
@@ -87,10 +93,11 @@ export function openMenu(id, arg) {
   if (id === 'pet' && !G.pet.active && !hasGuild()) return;
   if (id === 'pet') petTab = arg === 'pet' && G.pet.active ? 'pet' : 'comp';
   if (id === 'guild') guildSel = guildId();
-  if (!current) { openedAt = performance.now(); fromCanvas = id === 'dialog' || id === 'waypoint' || id === 'riftgate'; }
+  if (!current) { openedAt = performance.now(); fromCanvas = id === 'dialog' || id === 'waypoint' || id === 'riftgate' || id === 'puzzle'; }
   current = id;
   sel = null; confirmNew = false; confirmDrop = null; note = ''; showSettings = false;
   if (id === 'shop') shopTab = 'trade';
+  if (id === 'puzzle') startPuzzle(arg); else stopPuzzle();
   dlg = id === 'dialog' ? { npc: arg, node: dialogFor(arg) } : null;
   story = id === 'story' ? { id: arg, page: 0 } : null;
   G.mode = id === 'title' ? 'title' : id === 'death' ? 'dead' : 'menu';
@@ -104,6 +111,7 @@ export function openMenu(id, arg) {
 export function closeMenu() {
   if (!current) return;
   if (current === 'story' && story) finishStory();
+  stopPuzzle();
   current = null; dlg = null; story = null;
   hideOverlay();
   topbar.classList.remove('hidden');
@@ -317,7 +325,7 @@ function itemHtml(it) {
     <ul>${it.affixes.map((a) => `<li>${describeAffix(a, it)}</li>`).join('')}
     ${it.rune ? `<li style="color:${RUNES[it.rune.k].color}">◆ ${runeName(it.rune)}: ${RUNES[it.rune.k].desc(it.rune.lv)}</li>` : canSocket(it) ? '<li class="muted">◇ Üres rúnafoglalat</li>' : ''}
     </ul>
-    ${leg ? `<p class="legfx">★ ${leg.desc}</p>` : ''}`;
+    ${leg ? `<p class="legfx">★ ${leg.desc}</p>` : ''}${it.uq && UNIQUES[it.uq] ? `<p class="legfx uq">✦ ${UNIQUES[it.uq].desc}</p>` : ''}`;
 }
 
 /** Green "+" / red "−" lines for swapping the worn item for this one. */
@@ -328,9 +336,11 @@ function compareHtml(next, cur) {
 }
 
 /** One square of the bag grid. */
+const VERDICT = { 1: ['up', '▲', 'erősebb a viseltnél'], 0: ['eq', '=', 'nagyjából ugyanolyan erős'], [-1]: ['down', '▼', 'gyengébb a viseltnél'] };
 function cellHtml(it, on, act = 'pick') {
-  return `<button class="cell r-${it.rarity}${it.ancient ? ' r-ancient' : ''} ${on ? 'sel' : ''}" data-act="${act}" data-where="bag" data-key="${it.id}" style="--c:${RARITY[it.rarity].color}" aria-label="${esc(itemName(it))}">
-    <span>${SLOT_ABBR[it.slot]}</span>${it.up ? `<i class="up">+${it.up}</i>` : ''}${it.rune ? `<i class="rn" style="background:${RUNES[it.rune.k].color}"></i>` : ''}${it.leg ? '<i class="st">★</i>' : ''}
+  const v = VERDICT[itemVerdict(it)];
+  return `<button class="cell r-${it.rarity}${it.ancient ? ' r-ancient' : ''} ${on ? 'sel' : ''}" data-act="${act}" data-where="bag" data-key="${it.id}" style="--c:${RARITY[it.rarity].color}" aria-label="${esc(itemName(it))}, ${v[2]}">
+    <span>${SLOT_ABBR[it.slot]}</span><i class="vd ${v[0]}">${v[1]}</i>${it.up ? `<i class="up">+${it.up}</i>` : ''}${it.rune ? `<i class="rn" style="background:${RUNES[it.rune.k].color}"></i>` : ''}${it.leg ? '<i class="st">★</i>' : it.uq ? '<i class="st uq">✦</i>' : ''}
   </button>`;
 }
 
@@ -350,7 +360,7 @@ function tplEquip() {
     const it = p.equip[s];
     const on = sel && sel.where === 'equip' && sel.key === s;
     return `<button class="slot ${it ? `r-${it.rarity}${it.ancient ? ' r-ancient' : ''}` : ''} ${on ? 'sel' : ''} ${it ? '' : 'empty'}" style="--c:${it ? RARITY[it.rarity].color : '#33271b'}" data-act="pick" data-where="equip" data-key="${s}" ${it ? '' : 'disabled'}>
-      <small>${SLOT_NAMES[s]}</small>
+      <small>${SLOT_NAMES[s]}${it ? ` · <i class="worn">viselve</i> · erő ${itemScore(it)}` : ''}</small>
       <span style="color:${it ? RARITY[it.rarity].color : 'inherit'}">${it ? esc(itemName(it)) : 'üres'}</span>
     </button>`;
   }).join('');
@@ -360,11 +370,14 @@ function tplEquip() {
   if (it) {
     if (sel.where === 'bag') {
       const cur = p.equip[it.slot];
-      detail = `<div class="item">${itemHtml(it)}</div>
+      const v = VERDICT[itemVerdict(it)];
+      detail = `<p class="verdict ${v[0]}">${v[1]} ${cur ? `Ez a tárgy ${v[2]}` : 'Erre a helyre még nem viselsz semmit'} <small>(erő: ${itemScore(it)}${cur ? ` ↔ viselt: ${itemScore(cur)}` : ''})</small></p>
+        <div class="item">${itemHtml(it)}</div>
         <div class="item cmp"><small class="cap">${cur ? `Csere erről: ${esc(itemName(cur))}` : 'Üres helyre kerül'}</small><ul class="diff">${compareHtml(it, cur)}</ul></div>
+        ${cur ? `<div class="item wornitem"><small class="cap">Jelenleg viselve</small>${itemHtml(cur)}</div>` : ''}
         <div class="actions"><button data-act="equip" data-key="${it.id}">Felszerelés</button><button class="ghost danger" data-act="discard" data-key="${it.id}">${confirmDrop === it.id ? 'Biztosan eldobod?' : 'Eldobás'}</button></div>`;
     } else {
-      detail = `<div class="item">${itemHtml(it)}</div>
+      detail = `<p class="verdict eq">Ezt a tárgyat most viseled <small>(erő: ${itemScore(it)})</small></p><div class="item">${itemHtml(it)}</div>
         <div class="actions"><button data-act="unequip" data-key="${sel.key}" ${bagFull() ? 'disabled' : ''}>Levesz</button></div>`;
     }
   }
@@ -378,7 +391,8 @@ function tplEquip() {
         ${li('Varázssebzés', '+' + Math.round((d.spellMult - 1) * 100) + '%')}${li('Kritikus esély', Math.round(d.crit * 100) + '%')}
         ${li('Sebzéscsökkentés', Math.round(d.dr * 100) + '%')}${li('Sebesség', Math.round(d.speed))}
       </ul>
-      <div class="purse"><span>Arany: <b>${p.gold}</b></span><span>${MATS()}</span><span>Italok: <b>${p.potions}</b> élet · <b>${p.manaPotions}</b> mana</span></div>
+      <div class="purse"><span>Arany: <b>${p.gold}</b></span><span>${MATS()}</span><span>Italok: <b>${p.potions}</b> élet · <b>${p.manaPotions}</b> mana</span><span>Hazatérés tekercse: <b>${p.scrolls}</b></span></div>
+      <p class="legend"><i class="vd up">▲</i> erősebb a viseltnél · <i class="vd down">▼</i> gyengébb · <i class="vd eq">=</i> hasonló</p>
     </div>
     <div>
       <p class="cap">Táska (${p.bag.length} / ${BAG_MAX})</p>
@@ -394,6 +408,7 @@ const help = () => `<ul class="help">
   <li><b>Varázslatok:</b> az alsó sor gombjai az élet- és a managömb között (gépen: 1–5)</li>
   <li><b>Kitérés / Italok:</b> a második sor jobb szélén (gépen: Szóköz / Q / Z)</li>
   <li><b>Társak:</b> a mancsos gombok a második sorban (gépen: G és R)</li>
+  <li><b>Hazatérés tekercse:</b> a tekercses gomb a jobb oldalon – kaput nyit a táborba, onnan vissza is léphetsz (gépen: V)</li>
   <li><b>Interakció:</b> a középen megjelenő gomb – láda, NPC, barlang (gépen: E)</li>
   <li><b>Térkép:</b> koppints a jobb felső minitérképre (gépen: M) · <b>Küldetésnapló:</b> J</li>
 </ul>`;
@@ -649,7 +664,7 @@ function forgeItems(filter, empty) {
 function shopTrade() {
   const p = G.player;
   const bag = p.bag.map((it) => `<button class="bagitem" data-act="sell" data-key="${it.id}" style="--c:${RARITY[it.rarity].color}">
-      <small>${SLOT_NAMES[it.slot]} · elad: ${sellValue(it)} arany</small><span>${esc(itemName(it))}</span>
+      <small>${SLOT_NAMES[it.slot]} · elad: ${sellValue(it)} arany · <i class="vd ${VERDICT[itemVerdict(it)][0]}">${VERDICT[itemVerdict(it)][1]}</i> ${VERDICT[itemVerdict(it)][2]}</small><span>${esc(itemName(it))}</span>
     </button>`).join('') || '<p class="muted">Nincs eladható tárgy a táskádban.</p>';
   const commons = p.bag.filter((it) => it.rarity === 'common');
   const cg = commons.reduce((a, it) => a + sellValue(it), 0);
@@ -658,6 +673,8 @@ function shopTrade() {
         <button data-act="buy" ${p.gold >= POTION_PRICE && p.potions < MAX_POTIONS ? '' : 'disabled'}>${POTION_PRICE} arany</button></div>
       <div class="row"><div class="rinfo"><b>Manaital</b><span class="val">${p.manaPotions} / ${MAX_POTIONS}</span><small>Visszaadja a manád 60%-át.</small></div>
         <button data-act="buymana" ${p.gold >= MANA_POTION_PRICE && p.manaPotions < MAX_POTIONS ? '' : 'disabled'}>${MANA_POTION_PRICE} arany</button></div>
+      <div class="row"><div class="rinfo"><b>Hazatérés tekercse</b><span class="val">${p.scrolls} / ${MAX_SCROLLS}</span><small>Kaput nyit a táborba, és vissza is hoz oda, ahonnan jöttél.</small></div>
+        <button data-act="buyscroll" ${p.gold >= SCROLL_PRICE && p.scrolls < MAX_SCROLLS ? '' : 'disabled'}>${SCROLL_PRICE} arany</button></div>
       <button class="wide" data-act="sellcommon" ${commons.length ? '' : 'disabled'}>Minden közönséges (fehér) tárgy eladása${commons.length ? ` (${commons.length} db · ${cg} arany)` : ''}</button>
       <p class="note left">${note || '„Jó vasat adok jó aranyért. A felesleges csecsebecséidet is megveszem.”'}</p>
     </div>
@@ -769,7 +786,7 @@ function tplStory() {
   </div>`;
 }
 
-const TPL = { stats: tplStats, spells: tplSpells, equip: tplEquip, pause: tplPause, title: tplTitle, death: tplDeath, quests: tplQuests, pet: tplPet, petshop: tplPetshop, guild: tplGuild, dialog: tplDialog, shop: tplShop, story: tplStory, waypoint: tplWaypoint, riftgate: tplRiftgate };
+const TPL = { stats: tplStats, spells: tplSpells, equip: tplEquip, pause: tplPause, title: tplTitle, death: tplDeath, quests: tplQuests, pet: tplPet, petshop: tplPetshop, guild: tplGuild, dialog: tplDialog, shop: tplShop, story: tplStory, waypoint: tplWaypoint, riftgate: tplRiftgate, puzzle: tplPuzzle };
 
 function render() {
   if (!current) return;
@@ -880,6 +897,14 @@ function onClick(e) {
     case 'buymana':
       if (p.gold >= MANA_POTION_PRICE && p.manaPotions < MAX_POTIONS) { p.gold -= MANA_POTION_PRICE; p.manaPotions++; sfx('potion'); }
       break;
+    case 'buyscroll':
+      if (p.gold >= SCROLL_PRICE && p.scrolls < MAX_SCROLLS) { p.gold -= SCROLL_PRICE; p.scrolls++; sfx('item'); }
+      break;
+    case 'pz': {
+      const chest = puzzleChest(), r = puzzleAct(b.dataset);
+      if (r) { closeMenu(); openChest(chest, r === 'open'); if (r === 'force') forceNote(); return; }
+      break;
+    }
     case 'dlg': {
       const next = dlg.node.options[+b.dataset.i].run();
       if (!next) { closeMenu(); return; }

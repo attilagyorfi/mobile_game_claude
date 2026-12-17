@@ -33,12 +33,13 @@ src/
   spells/            spell definitions, scaling, casting, effects
   enemies/           enemy AI (aggro / leash), rendering, bosses; spawns.js = hand-placed packs
   world/             areas, overworld (4800x4800) generation, collision, ground rendering, sprites
-  dungeon/           the two enterable caves (tile grid, rooms, torches, guardians)
+  dungeon/           the enterable caves: floor plans (layouts.js), carver (carve.js), furnishing
   quests/            main chain + side quests, tracker, quest targets
   npcs/              camp NPCs, dialogue trees
   pet/               Míra companions: AI, levelling, upgrades, abilities
   guild/             guild data (spells, combos, looks) and the starter companion
   chests/            loot chests
+  minigames/         lock puzzles of the runed chests
   minimap/           fog of war, minimap, full map
   story/             prologue and chapter ending texts
   loot/              item generation, ground drops
@@ -122,3 +123,19 @@ No changes to quest content or order, bosses, balance numbers or the save key.
 - **Text**: all Hungarian UI and story text was proofread and unified (e.g. „társhely", „Felébresztés", „Életital", „Manaital").
 - **Save**: key `kiesPuszta.save.v1` and schema version are unchanged; the guild is the flag `flags.guild`, companion upgrades live in the new `pet.comp` object, both filled with defaults when missing.
 - New modules: `src/guild/guilds.js`, `src/guild/companion.js`.
+
+## Challenge, loot depth and variety (v8)
+
+Quest content and order are unchanged; balance was reworked on purpose.
+
+- **Scaling engine** (`src/engine/balance.js`): monster health and damage grow exponentially with level, every area keeps pace with the hero (packs trail a few levels behind in old regions, bosses and champions never fall below the hero's level), monsters far below the hero give less experience, and the experience curve is steeper (`80 · L^1.65`).
+- **Item comparison**: every item has a power score; bag cells, ground labels and pickup texts show ▲ (stronger than the worn item) / ▼ (weaker) / =, the detail panel shows the verdict, the stat differences and the full card of the worn item, equipped slots are tagged „viselve".
+- **Unique items and rare runes**: a new teal „Egyedi" rarity with eight fixed items that each change a rule (thorns, phoenix revive, life leech, stronger potions, more gold, more experience, executioner damage, faster dash) and four rare runes (Vihar, Szél, Szív, Űr). They drop rarely, mostly from champions, bosses and solved puzzle chests.
+- **Hazatérés tekercse**: a scroll (button on the right, key `V`) opens a gate to the camp after a short channel; the gate in the camp leads back to the exact spot, caves keep their state. Found as loot, sold by scribes and the smith.
+- **Champions (mini-bosses)**: three named champions per region and one in every cave, each with its own kit of telegraphed abilities (quake, mortar, volley, ring, summon, leap, cross, frenzy), a boss bar, better loot and a bounty paid once by the bounty NPC of the region.
+- **Six cave guardians** with their own look, two phases and mechanics: Csontőr (orbiting bone storm), Hasadékőr (orbs, seekers, blinking), the fallen paladin of the sanctum (dashes, cross volleys, pillars), the drowned lord (poison pools, tidal walls), the Archivist (flying books, page spirals, safe seals), the Forge Lord (anvil slams, lava vents, burning trail).
+- **Caves**: seven hand-authored floor plans with different room shapes (round, cross, cavern, pillared library…), winding or wide passages, side chambers, black water, erupting floor vents and a champion's hall; none is a copy of another. `carve.js` guarantees that every room is reachable.
+- **Lock puzzles**: runed chests are opened through one of three mini-games – Rúnasor (repeat a sequence), Fényrács (lights-out grid), Rúnazár (deduce a four-rune code). Solving opens a hidden compartment with extra loot; a mistake stings and re-arms the lock; the chest can always be forced open without the bonus.
+- **Camps and locals**: the marsh camp (stilts, reed huts, lanterns) and the capital camp (ruined guard post, banners, barricades) look different from the waste camp, and each region has its own residents next to the travelling cast: herbalists (potions), bounty keepers and scribes (scrolls).
+- **Save**: key and schema version unchanged; new fields (`player.scrolls`, `run.minis`, flags `mb_*`, `bp_*`, `tp`) are filled with defaults when missing.
+- New modules: `src/engine/balance.js`, `src/loot/uniques.js`, `src/world/townPortal.js`, `src/enemies/champions.js`, `src/enemies/bosses.js`, `src/dungeon/carve.js`, `src/dungeon/layouts.js`, `src/minigames/puzzles.js`.

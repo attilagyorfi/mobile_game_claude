@@ -4,6 +4,7 @@ import { G, toast, addText } from '../engine/state.js';
 import { randInt } from '../engine/utils.js';
 import { burst, drawGlow } from '../engine/particles.js';
 import { spawnDrop, dropItem, randomRune } from '../loot/drops.js';
+import { UNIQUE_IDS } from '../loot/uniques.js';
 import { generateItem } from '../loot/items.js';
 import { questEvent } from '../quests/quests.js';
 import { saveGame } from '../save/save.js';
@@ -15,7 +16,8 @@ export const CHEST_TYPES = {
   rune: { name: 'Rúnázott ritka láda', body: '#2a2440', lid: '#3a3158', band: '#7fd8ff' },
 };
 
-export function openChest(c) {
+/** `solved`: the lock puzzle of a runed chest was solved, its hidden compartment opens too. */
+export function openChest(c, solved = false) {
   if (G.chestsOpened[c.id]) return;
   G.chestsOpened[c.id] = true;
   c.openAt = G.time;
@@ -37,6 +39,14 @@ export function openChest(c) {
     dropItem(c.x, c.y, generateItem(L + 1, Math.random() < 0.3 ? 'legendary' : 'rare'));
     spawnDrop('rune', c.x, c.y, randomRune(L));
     spawnDrop('item', c.x, c.y, generateItem(L, 'magic'));
+    if (solved) {
+      gold(5, 24, 46);
+      spawnDrop('scroll', c.x, c.y);
+      spawnDrop('rune', c.x, c.y, randomRune(L, 0.4));
+      const uq = Math.random() < 0.22;
+      dropItem(c.x, c.y, uq ? generateItem(L + 1, 'unique', UNIQUE_IDS[randInt(0, UNIQUE_IDS.length - 1)]) : generateItem(L + 1, Math.random() < 0.35 ? 'legendary' : 'rare'));
+      addText(c.x, c.y - 64, 'Rejtett rekesz!', '#7fd8ff', 15, true);
+    }
   }
   if (c.special === 'hammer') {
     G.flags.hammer = true;

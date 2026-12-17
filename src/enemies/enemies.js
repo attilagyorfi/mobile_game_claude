@@ -12,6 +12,10 @@ import { damagePet, petGainXp } from '../pet/pet.js';
 import { damageComp } from '../guild/companion.js';
 import { sfx } from '../audio/audio.js';
 import { elementHit, statusDamageMult, drawStatus } from '../combos/combos.js';
+import { TYPES3, makeAI3, drawType3 } from './bosses.js';
+import { makeChampionAI } from './champions.js';
+import { hpScale, dmgScale, xpFactor, MINI } from '../engine/balance.js';
+import { hasUnique } from '../loot/uniques.js';
 import { ELITE_HP, applyElite, updateElite, absorb, onEliteHit, onEliteDeath, drawEliteAura, drawElitePlate } from '../elites/elites.js';
 
 export const ENEMY_TYPES = {
@@ -23,7 +27,7 @@ export const ENEMY_TYPES = {
   malakor: { name: 'Malakor, a Dimenzió Hírnöke', hp: 1050, speed: 96, dmg: 24, r: 30, h: 126, xp: 900, mass: 10, ai: 'malakor', boss: true },
 };
 
-Object.assign(ENEMY_TYPES, TYPES2);
+Object.assign(ENEMY_TYPES, TYPES2, TYPES3);
 ENEMY_TYPES.wraith.float = true; ENEMY_TYPES.malakor.float = true;
 ENEMY_TYPES.skeleton.gore = 'bone'; ENEMY_TYPES.wraith.gore = 'dark';
 
@@ -31,24 +35,26 @@ ENEMY_TYPES.skeleton.gore = 'bone'; ENEMY_TYPES.wraith.gore = 'dark';
 export const tormentLevel = () => (G.flags && G.flags.torment) || 0;
 
 /**
- * o: { elite, name, tag, variant, hpMul, pack, slot, aggro, patrol, summoned }
+ * o: { elite, name, tag, variant, hpMul, pack, slot, aggro, patrol, summoned, mini }
+ * `mini` is a champion spec (see champions.js): a named mini-boss with its own ability kit.
  * Enemies start idle at their home position and only attack once the hero
  * enters their aggro radius or damages them.
  */
 export function spawnEnemy(type, x, y, L, o = {}) {
   const T = ENEMY_TYPES[type];
-  const elite = !!o.elite;
+  const elite = !!o.elite, mini = o.mini || null;
   const tor = tormentLevel();
-  const hp = T.hp * (1 + 0.22 * (L - 1)) * (elite ? ELITE_HP : 1) * (o.hpMul || 1) * (1 + 0.6 * tor);
+  const hp = T.hp * (1 + 0.22 * (L - 1)) * hpScale(L) * (elite ? ELITE_HP : 1) * (mini ? MINI.hp : 1) * (o.hpMul || 1) * (1 + 0.6 * tor);
   const e = {
     type, x, y, L, elite, boss: !!T.boss, legend: !!T.legend || !!o.legend, endless: !!o.endless, tag: o.tag || null, variant: o.variant || null,
     name: o.name || (elite ? `Elit ${T.name.toLowerCase()}` : T.name),
-    r: T.r * (elite ? 1.2 : 1), h: T.h * (elite ? 1.25 : 1), mass: T.mass * (elite ? 2 : 1),
+    r: T.r * (elite ? 1.2 : mini ? 1.35 : 1), h: T.h * (elite ? 1.25 : mini ? MINI.size : 1), mass: T.mass * (elite ? 2 : mini ? MINI.mass : 1),
+    mini: !!mini, miniSpec: mini, kit: mini ? mini.kit : null, elem: mini ? mini.elem || 'dark' : null, minion: mini ? mini.minion || type : null, kcd: 3.2, ki: 0, leap: null,
     maxHp: hp, hp,
     speed: T.speed * rand(0.92, 1.08),
-    dmg: T.dmg * (1 + 0.12 * (L - 1)) * (elite ? 1.4 : 1) * (1 + 0.3 * tor),
-    xp: Math.round(T.xp * (1 + 0.15 * (L - 1)) * (elite ? 3 : 1) * (1 + 0.5 * tor) * (o.summoned ? 0.3 : 1)),
-    hx: x, hy: y, mode: 'idle', aggroR: o.aggro || (T.boss ? 340 : 300), leash: T.boss ? 640 : 780,
+    dmg: T.dmg * (1 + 0.12 * (L - 1)) * dmgScale(L) * (elite ? 1.4 : mini ? MINI.dmg : 1) * (1 + 0.3 * tor),
+    xp: Math.round(T.xp * (1 + 0.15 * (L - 1)) * (elite ? 3 : mini ? MINI.xp : 1) * (1 + 0.5 * tor) * (o.summoned ? 0.3 : 1)),
+    hx: x, hy: y, mode: 'idle', aggroR: o.aggro || (T.boss || mini ? 340 : 300), leash: T.boss ? 640 : 780,
     pack: o.pack || null, slot: o.slot || null, patrol: o.patrol || null, patrolI: 0,
     wanderT: rand(0, 3), wx: x, wy: y, returnT: 0, target: null, tele: [], teleT: 1, summoned: !!o.summoned,
     state: 'chase', t: 0, cd: rand(0.4, 1.6), cd2: 4.5, cd3: 6, cdm: 0,
@@ -66,6 +72,12 @@ function aggro(e, alert = true) {
   if (e.mode === 'aggro' || e.dead) return;
   e.mode = 'aggro';
   e.state = 'chase';
+  if (e.mini && G.boss !== e && !(G.boss && G.boss.boss && !G.boss.dead)) {
+    // champions borrow the boss bar
+    G.boss = e;
+    banner(e.name, 'Bajnok', 2.6, '#ffb070');
+    sfx('wave');
+  }
   if (e.boss && G.boss !== e) {
     G.boss = e;
     banner(e.name.toUpperCase(), e.type === 'malakor' ? '„A te világod már az Uramé…”' : ENEMY_TYPES[e.type].quote || 'Felébredt', 3.4, '#d05cff');
@@ -81,6 +93,7 @@ function startReturn(e) {
   e.state = 'chase';
   e.tele.length = 0;
   e.burnT = 0;
+  e.leap = null;
   if (G.boss === e) G.boss = null;
 }
 
@@ -95,6 +108,8 @@ export function damageEnemy(e, base, o = {}) {
     if (G.player.ascendT > 0) dmg *= 1 + (G.player.ascendBonus || 0);
     crit = Math.random() < d.crit;
     if (crit) dmg *= 1.8;
+    if (d.bane && (e.elite || e.mini || e.boss)) dmg *= 1 + d.bane;
+    if (e.hp < e.maxHp * 0.3 && hasUnique('headsman')) dmg *= 1.4;
   } else if (o.crit) crit = true; // combo shards: damage already includes the crit
   dmg *= rand(0.92, 1.08) * statusDamageMult(e);
   if (e.mode !== 'aggro') aggro(e);
@@ -102,6 +117,7 @@ export function damageEnemy(e, base, o = {}) {
   if (dmg <= 0) { e.flash = 0.06; if (!o.tick) addText(e.x, e.y - e.h, 'Elnyelve', '#8fd8ff', 12); return; }
   e.hp -= dmg;
   e.flash = 0.12;
+  if (!o.raw && hasUnique('leech')) G.player.hp = Math.min(d.maxHp, G.player.hp + dmg * 0.02);
   if (e.mode !== 'aggro') aggro(e);
   if (o.tick) {
     // channelled damage is summed up and shown a few times per second
@@ -132,6 +148,7 @@ function killEnemy(e) {
   flushAcc(e);
   addDeath(e);
   if (e.slot) { e.slot.e = null; e.slot.deadAt = G.time; }
+  if (e.miniSpec) { e.miniSpec.e = null; e.miniSpec.deadAt = G.time; }
   const cy = e.y - e.h * 0.45;
   if (e.boss) {
     if (G.boss === e) G.boss = null;
@@ -164,19 +181,33 @@ function killEnemy(e) {
     if (e.tag) G.flags[e.tag] = true;
     burst('smoke', e.x, cy, 5, 50, 0.7, 12, 18, 1.5, -30);
     if (e.elite) { burst('gold', e.x, cy, 18, 220, 0.8, 6); G.run.elites++; onEliteDeath(e); }
+    if (e.mini) {
+      if (G.boss === e) G.boss = null;
+      G.run.minis = (G.run.minis || 0) + 1;
+      burst('gold', e.x, cy, 30, 300, 1, 7);
+      burst(e.elem, e.x, cy, 30, 320, 0.9, 12);
+      shake(10); G.flash = 0.35;
+      banner('BAJNOK LEGYŐZVE', e.name, 3.2, '#ffb070');
+      sfx('level');
+      if (G.hooks.haptic) G.hooks.haptic('combo');
+    }
     sfx('enemyDie');
   }
   G.run.kills++;
   questEvent('kill', e);
   rollDrops(e);
-  petGainXp(e.xp);
-  gainXp(e.xp);
+  const xp = Math.max(1, Math.round(e.xp * xpFactor(e.L)));
+  petGainXp(xp);
+  gainXp(xp);
 }
 
 // ---------- projectiles ----------
 
+/** Fires a bolt and returns it; callers may set kind (colour), turn (homing, rad/s) or life on it. */
 function shoot(x, y, angle, speed, dmg, r = 8) {
-  G.projectiles.push({ x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, r, dmg, life: 4.5 });
+  const b = { x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, r, dmg, life: 4.5, kind: 'dark', turn: 0 };
+  G.projectiles.push(b);
+  return b;
 }
 
 export function updateProjectiles(dt) {
@@ -184,8 +215,16 @@ export function updateProjectiles(dt) {
   const arr = G.projectiles;
   for (let i = arr.length - 1; i >= 0; i--) {
     const b = arr[i];
+    if (b.turn) {
+      // homing bolts steer toward the hero at a limited rate
+      const sp = Math.hypot(b.vx, b.vy), cur = Math.atan2(b.vy, b.vx);
+      let da = Math.atan2(p.y - b.y, p.x - b.x) - cur;
+      da = Math.atan2(Math.sin(da), Math.cos(da));
+      const na = cur + clamp(da, -b.turn * dt, b.turn * dt);
+      b.vx = Math.cos(na) * sp; b.vy = Math.sin(na) * sp;
+    }
     b.x += b.vx * dt; b.y += b.vy * dt; b.life -= dt;
-    if (Math.random() < dt * 30) emit('dark', b.x, b.y - 18, rand(-15, 15), rand(-15, 15), 0.4, b.r, -6);
+    if (Math.random() < dt * 30) emit(b.kind || 'dark', b.x, b.y - 18, rand(-15, 15), rand(-15, 15), 0.4, b.r, -6);
     let gone = b.life <= 0 || pointBlocked(b.x, b.y, 2) || inCamp(b.x, b.y);
     if (!gone && Math.hypot(b.x - p.x, b.y - p.y) < b.r + p.r) {
       // a dash passes through projectiles (i-frames), anything else is a hit
@@ -197,19 +236,21 @@ export function updateProjectiles(dt) {
     const comp = G.compEnt;
     if (!gone && comp && comp.hp > 0 && comp.id !== 'luna' && Math.hypot(b.x - comp.x, b.y - comp.y) < b.r + comp.r) { damageComp(b.dmg); gone = true; }
     if (gone) {
-      burst('dark', b.x, b.y - 18, 6, 80, 0.3, 6);
+      burst(b.kind || 'dark', b.x, b.y - 18, 6, 80, 0.3, 6);
       arr[i] = arr[arr.length - 1];
       arr.pop();
     }
   }
 }
 
+const BOLT_CORE = { fire: '#3a1204', ember: '#3a0c04', frost: '#0c2230', poison: '#12260a', gold: '#3a2c08', bone: '#d8d0b8', blood: '#2a0406', dust: '#2a2218' };
+
 export function drawProjectile(ctx, b) {
   ctx.save(); ctx.translate(b.x, b.y); ctx.scale(1, 0.4); drawGlow(ctx, 'shadow', 0, 0, b.r * 1.4, 0.8); ctx.restore();
-  ctx.fillStyle = '#14081f';
+  ctx.fillStyle = BOLT_CORE[b.kind] || '#14081f';
   ctx.beginPath(); ctx.arc(b.x, b.y - 18, b.r * 0.75, 0, TAU); ctx.fill();
   ctx.globalCompositeOperation = 'lighter';
-  drawGlow(ctx, 'dark', b.x, b.y - 18, b.r * 2.4, 0.9);
+  drawGlow(ctx, b.kind || 'dark', b.x, b.y - 18, b.r * 2.4, 0.9);
   ctx.globalCompositeOperation = 'source-over';
 }
 
@@ -229,6 +270,8 @@ function hit(target, dmg, x, y) {
   else if (target === G.compEnt) damageComp(dmg);
   else damagePet(dmg);
   if (ok && attacker && attacker.aff) onEliteHit(attacker, dmg);
+  // the thorn cloak strikes back at whoever hit the hero in melee
+  if (ok && target === G.player && attacker && !attacker.dead && hasUnique('thorns')) damageEnemy(attacker, dmg * 0.35, { raw: true });
   return ok;
 }
 
@@ -414,7 +457,8 @@ const AI = {
   },
 };
 
-Object.assign(AI, makeAI({ move, hit, shoot, slamBlast, spawn: spawnEnemy }));
+Object.assign(AI, makeAI({ move, hit, shoot, slamBlast, spawn: spawnEnemy }), makeAI3({ move, hit, shoot, slamBlast, spawn: spawnEnemy }));
+const updateChampion = makeChampionAI({ shoot, spawn: spawnEnemy });
 
 function idleAI(e, dt, p, dp) {
   // slow wandering around the home spot, or walking a patrol route
@@ -504,6 +548,7 @@ export function updateEnemies(dt) {
           if (e.slowT > 0) { e.slowT -= dt; sp *= 0.45; }
           attacker = e;
           AI[ENEMY_TYPES[e.type].ai](e, dt * (e.haste || 1), sp / (e.haste || 1), tg, tx / td, ty / td, td);
+          if (e.mini && !e.dead) updateChampion(e, dt, tg, tx / td, ty / td, td);
           attacker = null;
         }
       }
@@ -808,12 +853,20 @@ export function drawEnemy(ctx, e, time) {
   ctx.translate(e.x, e.y);
   ctx.save(); ctx.scale(1, 0.4); drawGlow(ctx, 'shadow', 0, 0, e.r * 1.7, 0.95); ctx.restore();
   if (e.elite) drawEliteAura(ctx, e, time);
+  else if (e.mini) {
+    // crimson ground aura of a champion
+    ctx.save(); ctx.scale(1, 0.45); ctx.globalCompositeOperation = 'lighter';
+    drawGlow(ctx, 'ember', 0, 0, e.r * 2.9 + Math.sin(time * 4) * 4, 0.7);
+    drawGlow(ctx, e.elem, 0, 0, e.r * 2.2, 0.4);
+    ctx.restore();
+  }
   if (e.spawnT > 0) ctx.globalAlpha = clamp(1 - e.spawnT / 0.6, 0.05, 1);
   else if (e.mode === 'return') ctx.globalAlpha = 0.6;
   ctx.save();
   if (e.elite) ctx.scale(1.25, 1.25);
+  else if (e.mini) ctx.scale(MINI.size, MINI.size);
   else if (e.small) ctx.scale(0.8, 0.8);
-  if (drawType2(ctx, e, time)) { /* later-chapter enemy */ }
+  if (drawType2(ctx, e, time) || drawType3(ctx, e, time)) { /* later-chapter enemy or cave guardian */ }
   else if (e.type === 'skeleton') drawSkeleton(ctx, e);
   else if (e.type === 'hound') drawHound(ctx, e);
   else if (e.type === 'wraith') drawWraith(ctx, e, time);
@@ -837,13 +890,23 @@ export function drawEnemy(ctx, e, time) {
     ctx.globalCompositeOperation = 'source-over';
   }
   // small health bar once damaged
-  if (!e.boss && e.hp < e.maxHp) {
+  if (!e.boss && !e.mini && e.hp < e.maxHp) {
     ctx.globalAlpha = 1;
     ctx.fillStyle = 'rgba(0,0,0,0.7)'; ctx.fillRect(-15, -e.h - 9, 30, 4);
     ctx.fillStyle = e.elite ? '#e0b030' : '#c0221e'; ctx.fillRect(-14, -e.h - 8, 28 * clamp(e.hp / e.maxHp, 0, 1), 2);
   }
   ctx.globalAlpha = 1;
   if (e.elite) drawElitePlate(ctx, e);
+  else if (e.mini) {
+    // name plate with a small crown
+    ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+    ctx.font = '700 11.5px Georgia, serif';
+    ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,0.85)';
+    const y = -e.h - 12;
+    ctx.strokeText(e.name, 0, y); ctx.fillStyle = '#ffb070'; ctx.fillText(e.name, 0, y);
+    ctx.fillStyle = '#ffd84a'; ctx.strokeStyle = '#1a0f04'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(-8, y - 13); ctx.lineTo(-8, y - 21); ctx.lineTo(-4, y - 17); ctx.lineTo(0, y - 23); ctx.lineTo(4, y - 17); ctx.lineTo(8, y - 21); ctx.lineTo(8, y - 13); ctx.closePath(); ctx.fill(); ctx.stroke();
+  }
   drawStatus(ctx, e);
   ctx.restore();
 }

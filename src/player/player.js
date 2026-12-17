@@ -11,6 +11,8 @@ import { recalc, xpForLevel, STAT_KEYS } from './stats.js';
 import { tryCast, updateFlame } from '../spells/spells.js';
 import { sfx } from '../audio/audio.js';
 import { saveGame } from '../save/save.js';
+import { hasUnique } from '../loot/uniques.js';
+import { useScroll, updateRecall } from '../world/townPortal.js';
 
 export const MAX_POTIONS = 9;
 export const POTION_PRICE = 40;
@@ -24,7 +26,7 @@ export function createPlayer(saved) {
     statPoints: 0, skillPoints: 0,
     skills: { flame: 1, lightning: 0, frost: 0, hellfire: 0, vortex: 0, ascend: 0 },
     equip: { ring: null, amulet: null, cloak: null, wand: null },
-    bag: [], gold: 0, potions: 3, manaPotions: 1,
+    bag: [], gold: 0, potions: 3, manaPotions: 1, scrolls: 1,
     mats: { dust: 0, ore: 0 }, runes: {}, // crafting materials and unsocketed rune stones (v3)
     cd: { lightning: 0, frost: 0, hellfire: 0, vortex: 0, ascend: 0, dash: 0, potion: 0, manapotion: 0 },
     cdMax: { lightning: 1, frost: 1, hellfire: 1, vortex: 1, ascend: 1, dash: 1, potion: 1, manapotion: 1 },
@@ -48,6 +50,7 @@ export function createPlayer(saved) {
     p.gold = saved.gold || 0;
     p.potions = saved.potions === undefined ? 3 : saved.potions;
     p.manaPotions = saved.manaPotions === undefined ? 1 : saved.manaPotions; // new in v2
+    p.scrolls = saved.scrolls === undefined ? 1 : saved.scrolls; // new in v8
     if (saved.mats) { p.mats.dust = saved.mats.dust || 0; p.mats.ore = saved.mats.ore || 0; } // new in v3
     if (saved.runes && typeof saved.runes === 'object') p.runes = { ...saved.runes };
     for (const it of [...p.bag, ...Object.values(p.equip)]) if (it) { it.up = it.up || 0; it.rune = it.rune || null; }
@@ -96,7 +99,7 @@ function tryDash(m) {
   p.dashDx = dx / l; p.dashDy = dy / l;
   p.dashT = 0.2;
   p.iframes = 0.32;
-  p.cd.dash = p.cdMax.dash = 2.2 * (1 - p.d.cdr) * p.d.dashCd;
+  p.cd.dash = p.cdMax.dash = 2.2 * (1 - p.d.cdr) * p.d.dashCd * (hasUnique('gale') ? 0.65 : 1);
   sfx('dash');
 }
 
@@ -107,9 +110,10 @@ function usePotion() {
   if (p.hp >= p.d.maxHp - 1) { toast('Az életerőd teljes'); return; }
   p.potions--;
   p.cd.potion = p.cdMax.potion = 1.2;
-  const heal = Math.round(p.d.maxHp * 0.45);
+  const brew = hasUnique('alchemist') ? 1.5 : 1;
+  const heal = Math.round(p.d.maxHp * 0.45 * brew);
   p.hp = Math.min(p.d.maxHp, p.hp + heal);
-  p.mana = Math.min(p.d.maxMana, p.mana + p.d.maxMana * 0.2);
+  p.mana = Math.min(p.d.maxMana, p.mana + p.d.maxMana * 0.2 * brew);
   addText(p.x, p.y - 66, `+${heal}`, '#ff6a6a', 16);
   burst('heal', p.x, p.y - 24, 18, 90, 0.7, 7, 0, 2, -60);
   sfx('potion');
@@ -122,7 +126,7 @@ function useManaPotion() {
   if (p.mana >= p.d.maxMana - 1) { toast('A manád teljes'); return; }
   p.manaPotions--;
   p.cd.manapotion = p.cdMax.manapotion = 1.2;
-  const v = Math.round(p.d.maxMana * 0.6);
+  const v = Math.round(p.d.maxMana * 0.6 * (hasUnique('alchemist') ? 1.5 : 1));
   p.mana = Math.min(p.d.maxMana, p.mana + v);
   addText(p.x, p.y - 66, `+${v}`, '#6f9dff', 16);
   burst('mana', p.x, p.y - 24, 18, 90, 0.7, 7, 0, 2, -60);
@@ -152,6 +156,7 @@ export function updatePlayer(dt) {
     else if (a === 'interact') doInteract();
     else if (a === 'pet') usePetActive(true);
     else if (a === 'comp') useCompActive(true);
+    else if (a === 'scroll') useScroll();
     else tryCast(a);
   }
 
@@ -180,6 +185,7 @@ export function updatePlayer(dt) {
   p.moving = m.m > 0.1 || p.dashT > 0;
   if (p.moving) p.walk += dt * (7 + speed * 0.022) * Math.max(0.5, m.m);
   resolveColliders(p, p.r * 0.7);
+  updateRecall(dt, p.moving);
 
   updateFlame(dt, held);
 }
@@ -195,6 +201,17 @@ export function damagePlayer(amount, sx, sy) {
   burst('blood', p.x, p.y - 22, 8, 120, 0.4, 5, 0, 3, 300);
   shake(3 + Math.min(5, dmg * 0.08));
   sfx('hurt');
+  if (p.hp <= 0 && hasUnique('phoenix') && G.time - (p.phoenixAt === undefined ? -999 : p.phoenixAt) > 180) {
+    // the phoenix cloak burns the killing blow away
+    p.phoenixAt = G.time;
+    p.hp = Math.round(p.d.maxHp * 0.4);
+    p.iframes = 1.6;
+    addText(p.x, p.y - 84, 'Főnixtoll!', '#ffb054', 16, true);
+    burst('fire', p.x, p.y - 24, 40, 300, 0.9, 10);
+    burst('gold', p.x, p.y - 24, 20, 220, 0.9, 6);
+    G.flash = 0.4;
+    sfx('level');
+  }
   if (p.hp <= 0) {
     p.hp = 0;
     p.dead = true;
@@ -212,7 +229,7 @@ export function damagePlayer(amount, sx, sy) {
 
 export function gainXp(amount) {
   const p = G.player;
-  p.xp += amount;
+  p.xp += Math.round(amount * (hasUnique('scholar') ? 1.15 : 1));
   let leveled = false;
   while (p.xp >= xpForLevel(p.level)) {
     p.xp -= xpForLevel(p.level);
@@ -260,7 +277,7 @@ export function respawnPlayer() {
   p.x = world.start.x; p.y = world.start.y;
   p.dead = false;
   p.hp = p.d.maxHp; p.mana = p.d.maxMana;
-  p.cast = null; p.flameOn = false; p.dashT = 0; p.iframes = 1.5; p.hurt = 0;
+  p.cast = null; p.flameOn = false; p.dashT = 0; p.iframes = 1.5; p.hurt = 0; p.recall = null;
   for (const k in p.cd) p.cd[k] = 0;
   if (p.potions < 2) p.potions = 2;
 }

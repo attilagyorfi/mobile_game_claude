@@ -40,7 +40,7 @@ export function itemTotals(it) {
   if (!it) return out;
   for (const a of it.affixes) out[a.k] = (out[a.k] || 0) + affixValue(it, a);
   if (it.rune) {
-    const r = { flame: 0, hellfire: 0, crit: 0, hp: 0, manaRegen: 0 };
+    const r = {};
     runeBonus(it.rune, r);
     for (const k in r) if (r[k]) out[k] = (out[k] || 0) + r[k];
   }
@@ -55,4 +55,25 @@ export function compareItems(next, cur) {
     if (d) out.push({ k, d });
   }
   return out;
+}
+
+// how much one point of each bonus is worth when two items are weighed against each other
+const WEIGHT = { str: 4, int: 4, vit: 4, dex: 4, hp: 0.25, mana: 0.3, flame: 1, lightning: 1, frost: 1, hellfire: 1, crit: 3, speed: 2, hpRegen: 4, manaRegen: 4, bane: 1.2 };
+
+/** A single "power" number for an item: weighted bonuses, plus a premium for a special property. */
+export function itemScore(it) {
+  if (!it) return 0;
+  const t = itemTotals(it);
+  let s = 0;
+  for (const k in t) s += t[k] * (WEIGHT[k] || 1);
+  if (it.leg || it.uq) s *= 1.25;
+  return Math.round(s);
+}
+
+/** 1: stronger than the worn item of the same slot, -1: weaker, 0: about the same. */
+export function itemVerdict(it) {
+  const cur = G.player.equip[it.slot];
+  if (!cur) return 1;
+  const a = itemScore(it), b = itemScore(cur);
+  return a > b * 1.03 ? 1 : a < b * 0.97 ? -1 : 0;
 }

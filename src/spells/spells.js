@@ -375,8 +375,8 @@ export function updateSpells(dt) {
         // ice shards burst off whatever the ring freezes
         for (let k = 0; k < 5; k++) emit('frost', e.x, e.y - e.h * 0.5, Math.cos(a + rand(-1, 1)) * rand(120, 260), Math.sin(a + rand(-1, 1)) * rand(120, 260) - 60, rand(0.3, 0.5), rand(3, 5), 0, 1.5, 420);
         if (!e.dead) {
-          e.freezeT = e.boss ? r.st.freeze * 0.35 : r.st.freeze + (r.winter ? 1.5 : 0);
-          if (r.winter && !e.boss) e.stone = true;
+          e.freezeT = e.boss ? r.st.freeze * 0.35 : e.mini ? r.st.freeze * 0.6 : r.st.freeze + (r.winter ? 1.5 : 0);
+          if (r.winter && !e.boss && !e.mini) e.stone = true;
           e.slowT = r.st.slow + e.freezeT;
           e.burnT = 0;
         }

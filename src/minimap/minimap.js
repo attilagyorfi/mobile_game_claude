@@ -135,6 +135,7 @@ function icons() {
   for (const n of a.npcs) if (!n.when || n.when(G.flags)) out.push({ kind: 'npc', x: n.x, y: n.y });
   for (const d of a.drops) if (d.kind === 'item' && d.data.rarity === 'legendary') out.push({ kind: 'legend', x: d.x, y: d.y });
   for (const e of a.enemies) if (e.boss && !e.dead && (e.mode === 'aggro' || isRevealed(e.x, e.y))) out.push({ kind: 'boss', x: e.x, y: e.y });
+  for (const e of a.enemies) if (e.mini && !e.dead && (e.mode === 'aggro' || isRevealed(e.x, e.y))) out.push({ kind: 'mini', x: e.x, y: e.y });
   const bossFlag = a.id === 'waste' ? 'malakor' : a.arenaBoss ? a.arenaBoss.flag : null;
   if (bossFlag && !G.flags[bossFlag] && !a.enemies.some((e) => e.boss && !e.dead) && isRevealed(a.arena.x, a.arena.y)) out.push({ kind: 'bossSpot', x: a.arena.x, y: a.arena.y });
   return out;
@@ -151,6 +152,7 @@ function drawIcon(ctx, ic, x, y, s, time) {
     case 'waypoint': ctx.beginPath(); ctx.arc(x, y, 3.6 * s, 0, TAU); ctx.fillStyle = '#0d1a24'; ctx.fill(); ctx.lineWidth = 1.6; ctx.strokeStyle = '#8fd8ff'; ctx.stroke(); break;
     case 'legend': diamond(ctx, x, y, (4 + Math.sin(time * 6)) * s, '#ff8a1e'); break;
     case 'boss': dot(ctx, x, y, (4 + Math.sin(time * 6)) * s, '#ff3040', '#fff'); break;
+    case 'mini': dot(ctx, x, y, 3.4 * s, '#ff9a3c', '#fff'); break;
     case 'bossSpot': dot(ctx, x, y, 3.4 * s, '#7a1c28', '#d0606a'); break;
     default: break;
   }
@@ -238,7 +240,7 @@ export function drawMinimap(ctx, R, time) {
 
 const LEGEND = [
   ['player', 'Te'], ['npc', 'Tábor / NPC'], ['quest', 'Küldetéscél'], ['waypoint', 'Útpont'], ['cave', 'Barlang / kijárat'],
-  ['chest', 'Felfedezett láda'], ['legend', 'Legendás tárgy'], ['rift', 'Repedés / horgony'], ['boss', 'Főellenség'],
+  ['chest', 'Felfedezett láda'], ['legend', 'Legendás tárgy'], ['rift', 'Repedés / horgony'], ['boss', 'Főellenség'], ['mini', 'Bajnok'],
 ];
 
 export function drawBigMap(ctx, time) {

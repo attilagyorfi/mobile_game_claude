@@ -66,10 +66,12 @@ const MARSH = {
   dark: 0.94, lightR: 470, mapTint: '#27302a', ambient: 'marsh',
   camp: { x: 2600, y: 4750, r: 320 }, gate: -Math.PI / 2,
   start: { x: 2600, y: 4835 }, waypoint: { x: 2470, y: 4905 },
-  tents: [[-190, -110], [200, -125, 1], [-205, 120]],
+  campStyle: 'marsh', // reed fence, lanterns, plank walks; the shelters are two stilt huts and a lean-to
+  tents: [[-205, -100], [225, -105, 1], [150, 200]],
   npcs: [
     { id: 'aldrik', x: 2520, y: 4705 }, { id: 'mira', x: 2690, y: 4700 }, { id: 'kovacs', x: 2700, y: 4850 },
     { id: 'vaelen', x: 2600, y: 4625, when: (F) => !!F.vaelenMet },
+    { id: 'ilka', x: 2395, y: 4775 }, { id: 'zsombor', x: 2736, y: 4538 },
   ],
   zones: [
     { id: 'tcamp', name: 'Őrtorony Tábora', x: 2600, y: 4750, r: 320, tint: '#6a5a3a', safe: true },
@@ -119,9 +121,20 @@ const MARSH = {
   packs: MARSH_PACKS,
   build(a, P, rng, zone) {
     const C = a.camp;
-    P('tower', 'tower', C.x + 215, C.y + 80, 1, 44);
+    // ranger outpost: the watchtower guards the gate, the healer works by the west fence,
+    // the ranger keeps his bounty board by the gate; boat and nets lie on the south bank
+    P('tower', 'tower', C.x - 165, C.y - 290, 1, 44);
     P('anvil', 'anvil', 2752, 4856, 1.1, 16);
     P('banner', 'banners', C.x - 60, C.y - 250, 1, 6);
+    P('board', 'noticeBoard', C.x + 160, C.y - 252, 1, 14);
+    P('table', 'herbTable', C.x - 252, C.y + 32, 1, 20);
+    P('rack', 'herbRack', C.x - 250, C.y - 24, 1, 14);
+    P('rack', 'fishRack', C.x + 240, C.y + 20, 1, 14);
+    P('rack', 'netRack', C.x - 150, C.y + 250, 1, 14);
+    P('boat', 'boat', C.x + 15, C.y + 240, 1, 0, false, [[-40, 40], [36, 40]]);
+    P('crates', 'crates', C.x + 232, C.y + 112, 1, 24);
+    P('barrel', 'barrel', C.x + 262, C.y + 62, 1, 13);
+    P('bench', 'logBench', C.x + 150, C.y + 5, 1, 14, true);
     // the broken bastion: a ring of crumbling walls with three towers
     const B = zone('bastion');
     for (let i = 0; i < 18; i++) {
@@ -209,10 +222,12 @@ const CAPITAL = {
   dark: 0.95, lightR: 480, mapTint: '#2c2a30', ambient: 'city', roadGaps: 0.08,
   camp: { x: 2800, y: 5150, r: 320 }, gate: -Math.PI / 2,
   start: { x: 2800, y: 5235 }, waypoint: { x: 2670, y: 5305 }, riftGate: { x: 2960, y: 5330 },
-  tents: [[-190, -110], [200, -125, 1], [-205, 120]],
+  campStyle: 'city', // walled stone courtyard; the shelters are two market stalls and a patched tent
+  tents: [[-170, -195], [225, -60, 1], [-195, 120]],
   npcs: [
     { id: 'aldrik', x: 2720, y: 5105 }, { id: 'mira', x: 2890, y: 5100 }, { id: 'kovacs', x: 2900, y: 5250 },
     { id: 'vaelen', x: 2800, y: 5025 },
+    { id: 'orsolya', x: 2585, y: 5170 }, { id: 'todor', x: 2936, y: 4935 }, { id: 'benedek', x: 2582, y: 5078 },
   ],
   zones: [
     { id: 'ccamp', name: 'Menekültek Udvara', x: 2800, y: 5150, r: 320, tint: '#6a5a3a', safe: true },
@@ -265,10 +280,23 @@ const CAPITAL = {
   packs: CAPITAL_PACKS,
   build(a, P, rng, zone) {
     const C = a.camp;
-    P('tower', 'tower', C.x + 215, C.y + 80, 1, 44);
+    // refugee courtyard: corner tower of the gatehouse, the captain's post by the gate,
+    // the chronicler's desk and the sister's sick-bay along the west wall
+    P('tower', 'tower', C.x + 262, C.y - 298, 1, 44);
     P('anvil', 'anvil', 2952, 5256, 1.1, 16);
-    P('banner', 'banners', C.x - 60, C.y - 250, 1, 6);
-    P('statue', 'statue', C.x - 150, C.y + 190, 1, 20);
+    P('banner', 'banners', C.x - 80, C.y - 258, 1, 6);
+    P('banner', 'banner1', C.x + 80, C.y - 258, 1, 6);
+    P('statue', 'statue', C.x, C.y + 310, 1, 20);
+    P('rack', 'weaponRack', C.x + 178, C.y - 262, 1, 14);
+    P('board', 'noticeBoard', C.x + 222, C.y - 236, 1, 14);
+    P('table', 'lectern', C.x - 282, C.y - 66, 1, 16);
+    P('table', 'herbTable', C.x - 262, C.y + 24, 1, 20);
+    P('bedroll', 'bedrollBrown', C.x - 232, C.y + 178, 1, 0);
+    P('bedroll', 'bedrollBlue', C.x - 112, C.y + 230, 1, 0, true);
+    P('bedroll', 'bedrollGreen', C.x + 70, C.y + 236, 1, 0);
+    P('crates', 'crates', C.x - 180, C.y + 214, 0.9, 22);
+    P('crates', 'crates', C.x + 238, C.y + 62, 0.9, 22, true);
+    P('barrel', 'barrel', C.x + 262, C.y + 28, 1, 13);
     // the gate to the endless rifts (wakes up after the final boss)
     const g = a.riftGate = { ...CAPITAL.riftGate };
     P('arch', 'arch', g.x, g.y, 1, 0);
@@ -313,89 +341,3 @@ export const WAYPOINTS = [
   { area: 'marsh', chapter: 'II. fejezet', name: 'Az Árnyékláp', camp: 'Őrtorony Tábora', open: (F) => !!F.malakor || !!F.wp2, lock: 'Megnyílik, ha legyőzted Malakort' },
   { area: 'capital', chapter: 'III. fejezet', name: 'A Bukott Főváros', camp: 'Menekültek Udvara', open: (F) => !!F.vorgath || !!F.wp3, lock: 'Megnyílik, ha legyőzted Vorgathot' },
 ];
-
-// ---------- caves ----------
-// rooms: [col, row, width, height] in cells (see dungeon.js)
-const RIFT_ROOMS = { ent: [2, 22, 5, 4], a: [10, 20, 7, 6], b: [9, 10, 6, 6], c: [2, 11, 4, 4], d: [19, 12, 7, 6], e: [20, 22, 6, 4], f: [29, 16, 6, 6], boss: [27, 3, 9, 8], end: [19, 3, 4, 4] };
-const RIFT_LINKS = [['ent', 'a'], ['a', 'b'], ['b', 'c'], ['b', 'd'], ['a', 'e'], ['d', 'f'], ['e', 'f'], ['f', 'boss'], ['boss', 'end']];
-
-export const DUNGEON_LAYOUTS = {
-  sanctum: {
-    name: 'A Rend Rejtett Szentélye', cols: 36, rows: 26, theme: 'sanctum', seed: 5151, chapter: 2,
-    exit: { to: 'marsh', x: 780, y: 3846 }, enter: 'A falak még őrzik az Ezüstláng fényét',
-    rooms: { ent: [2, 20, 5, 4], a: [10, 19, 7, 5], b: [10, 10, 6, 5], c: [2, 10, 5, 5], d: [20, 11, 7, 6], lib: [20, 20, 6, 4], boss: [24, 2, 9, 7], end: [15, 2, 5, 4] },
-    links: [['ent', 'a'], ['a', 'b'], ['b', 'c'], ['b', 'd'], ['a', 'lib'], ['lib', 'd'], ['d', 'boss'], ['boss', 'end']],
-    packs: {
-      a: [11, ['skeleton', 'skeleton', 'wraith', 'summoner']],
-      b: [11, ['knight', 'skeleton', 'skeleton', 'wraith']],
-      c: [11, ['wraith', 'wraith', 'wraith']],
-      d: [12, ['knight', 'knight', 'summoner*', 'skeleton']],
-      lib: [12, ['summoner', 'summoner', 'wraith', 'wraith']],
-      boss: [12, ['knight', 'knight', 'skeleton']],
-    },
-    chests: [{ id: 'z1', room: 'c', type: 'iron', level: 11 }, { id: 'z2', room: 'lib', type: 'wood', level: 11 }, { id: 'z3', room: 'boss', type: 'rune', level: 12, corner: true }],
-    boss: { type: 'boss', name: 'A Szentély Megszállt Őre', tag: 'sanctumGuard', L: 12, hpMul: 1.7 },
-    npcs: [{ id: 'vaelen', room: 'end', fx: 0.5, fy: 0.78, when: (F) => !!F.sanctumGuard && !F.vaelenMet }],
-  },
-  drowned: {
-    name: 'Elárasztott Kripta', cols: 38, rows: 28, theme: 'flood', seed: 6262, chapter: 2,
-    exit: { to: 'marsh', x: 4350, y: 3796 }, enter: 'Fekete víz csöpög a boltívekről',
-    rooms: RIFT_ROOMS, links: RIFT_LINKS,
-    packs: {
-      a: [13, ['bog', 'bog', 'bog', 'skeleton', 'skeleton']],
-      b: [13, ['wraith', 'wraith', 'summoner', 'bog']],
-      c: [13, ['hunter', 'hunter', 'hunter']],
-      d: [14, ['knight', 'knight', 'bog*', 'summoner']],
-      e: [13, ['bog', 'bog', 'bog', 'bog']],
-      f: [14, ['hunter*', 'hunter', 'summoner', 'summoner']],
-      boss: [14, ['bog', 'bog', 'knight', 'knight']],
-    },
-    chests: [{ id: 'd1', room: 'c', type: 'iron', level: 13 }, { id: 'd2', room: 'e', type: 'wood', level: 13 }, { id: 'd3', room: 'boss', type: 'rune', level: 14, corner: true }],
-    boss: { type: 'boss', variant: 'rift', name: 'Morvath, a Vízbefúlt Sírőr', tag: 'cryptLord', L: 14, hpMul: 1.9 },
-    relic: { ...SHARD, flag: 'shard1', need: 'cryptLord', needMsg: 'A Vízbefúlt Sírőr ereje védi a szilánkot – előbb őt kell legyőznöd' },
-  },
-  archive: {
-    name: 'A Rend Ősi Levéltára', cols: 38, rows: 28, theme: 'archive', seed: 7373, chapter: 3,
-    exit: { to: 'capital', x: 620, y: 4046 }, enter: 'Por, pergamen és suttogó árnyak',
-    rooms: { ent: [2, 22, 5, 4], a: [10, 21, 7, 5], b: [10, 12, 7, 5], c: [2, 12, 5, 5], d: [20, 13, 7, 6], lib: [21, 22, 7, 4], e: [30, 14, 6, 6], boss: [25, 2, 10, 8], end: [16, 2, 5, 4] },
-    links: [['ent', 'a'], ['a', 'b'], ['b', 'c'], ['b', 'd'], ['a', 'lib'], ['lib', 'e'], ['d', 'e'], ['e', 'boss'], ['d', 'boss'], ['boss', 'end']],
-    packs: {
-      a: [18, ['paladin', 'skeleton', 'skeleton', 'wraith']],
-      b: [18, ['summoner', 'summoner', 'paladin', 'wraith']],
-      c: [18, ['wraith', 'wraith', 'wraith', 'devourer']],
-      d: [19, ['paladin', 'paladin', 'devourer*']],
-      lib: [19, ['summoner', 'devourer', 'wraith', 'wraith']],
-      e: [19, ['ripper', 'ripper', 'paladin']],
-      boss: [19, ['paladin', 'paladin', 'summoner']],
-    },
-    chests: [{ id: 'v1', room: 'c', type: 'iron', level: 18 }, { id: 'v2', room: 'lib', type: 'iron', level: 19 }, { id: 'v3', room: 'boss', type: 'rune', level: 19, corner: true }],
-    boss: { type: 'boss', name: 'Az Utolsó Levéltáros', tag: 'archivist', L: 19, hpMul: 2.3 },
-    relic: { label: 'A Négy Kéz Kódexének felvétele', title: 'A Négy Kéz Kódexe', sub: 'A lapok maguktól fordulnak – a rend végső varázslata a tiéd', glow: 'gold', flag: 'codex', need: 'archivist', needMsg: 'A Levéltáros szelleme őrzi a kódexet – előbb őt kell legyőznöd' },
-  },
-  voidforge: {
-    name: 'Az Űr Kohója', cols: 38, rows: 28, theme: 'forge', seed: 8484, chapter: 3,
-    exit: { to: 'capital', x: 5000, y: 4046 }, enter: 'A falak lüktetnek, mint egy idegen szív',
-    rooms: RIFT_ROOMS, links: RIFT_LINKS,
-    packs: {
-      a: [20, ['voidling', 'voidling', 'voidling', 'voidling', 'ripper']],
-      b: [20, ['devourer', 'devourer', 'voidling', 'voidling']],
-      c: [20, ['ripper', 'ripper', 'ripper']],
-      d: [21, ['paladin', 'paladin', 'devourer*', 'voidling']],
-      e: [20, ['voidling', 'voidling', 'voidling', 'voidling', 'voidling']],
-      f: [21, ['ripper*', 'ripper', 'devourer', 'devourer']],
-      boss: [21, ['ripper', 'ripper', 'paladin', 'paladin']],
-    },
-    chests: [{ id: 'u1', room: 'c', type: 'iron', level: 20 }, { id: 'u2', room: 'e', type: 'iron', level: 20 }, { id: 'u3', room: 'boss', type: 'rune', level: 21, corner: true }],
-    boss: { type: 'boss', variant: 'rift', name: 'Kharzul, a Kohó Mestere', tag: 'forgeLord', L: 21, hpMul: 2.6 },
-    relic: { label: 'Az Űrmag kioltása', title: 'Az Űr Kohója elnémult', sub: 'A három pecsét védtelen maradt a Királyi Sétányon', glow: 'dark', flag: 'voidcore', need: 'forgeLord', needMsg: 'A Kohó Mestere táplálja a magot – előbb őt kell legyőznöd' },
-  },
-  // endgame: re-rolled on every visit (see prepareEndless in dungeon.js)
-  endless: {
-    name: 'Dimenzió-hasadék', cols: 38, rows: 28, theme: 'rift', seed: 9595, chapter: 3, endless: true,
-    exit: { to: 'capital', x: 2890, y: 5350 }, enter: 'A mélység válaszol',
-    rooms: RIFT_ROOMS, links: RIFT_LINKS,
-    packs: { a: [20, ['voidling']], b: [20, ['voidling']], c: [20, ['voidling']], d: [20, ['voidling']], e: [20, ['voidling']], f: [20, ['voidling']], boss: [20, ['voidling']] },
-    chests: [{ id: 'e1', room: 'c', type: 'iron', level: 20 }, { id: 'e2', room: 'e', type: 'iron', level: 20 }, { id: 'e3', room: 'boss', type: 'rune', level: 20, corner: true }],
-    boss: { type: 'boss', variant: 'rift', name: 'A Hasadék Őre', tag: 'endlessBoss', L: 21, hpMul: 2 },
-  },
-};

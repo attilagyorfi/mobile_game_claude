@@ -25,7 +25,7 @@ export function saveGame() {
       level: p.level, xp: p.xp, base: p.base,
       statPoints: p.statPoints, skillPoints: p.skillPoints,
       skills: p.skills, equip: p.equip, bag: p.bag,
-      gold: p.gold, potions: p.potions, manaPotions: p.manaPotions,
+      gold: p.gold, potions: p.potions, manaPotions: p.manaPotions, scrolls: p.scrolls,
       mats: p.mats, runes: p.runes,
     },
     run: G.run,
@@ -78,7 +78,7 @@ export function loadGame() {
     return {
       v: 2,
       player: data.player,
-      run: { kills: 0, bossKills: 0, deaths: 0, elites: 0, ...obj(data.run) },
+      run: { kills: 0, bossKills: 0, deaths: 0, elites: 0, minis: 0, ...obj(data.run) },
       muted: !!data.muted,
       // v3 splits the old single mute switch into effects + ambience
       settings: {

@@ -362,3 +362,58 @@ h1, h2 { color: var(--gold-hi); text-shadow: 0 1px 0 #000, 0 0 14px rgba(200, 16
 @media (prefers-reduced-motion: reduce) {
   #overlay.opening, #overlay.closing, #overlay.opening .panel, #overlay.closing .panel, .r-legendary, .r-ancient, .r-legendary::after, .r-ancient::after { animation: none !important; }
 }
+
+/* ---------- v8: item comparison, unique items, lock puzzles ---------- */
+.cell .vd, .vd { font-style: normal; font-weight: 700; }
+.cell .vd { left: 2px; top: 2px; font-size: 11px; text-shadow: 0 0 3px #000, 0 0 3px #000; }
+.vd.up { color: #6fe07a; }
+.vd.down { color: #ff6a5e; }
+.vd.eq { color: #c9b98f; }
+.cell .st.uq { color: #3fe0c5; }
+.cell.r-unique, .slot.r-unique { border-color: #3fe0c5; box-shadow: inset 0 0 14px rgba(63, 224, 197, 0.35), 0 0 8px rgba(63, 224, 197, 0.5); }
+.legfx.uq { color: #3fe0c5; }
+.slot small .worn { font-style: normal; color: #9fe69a; text-transform: uppercase; letter-spacing: 0.06em; font-size: 0.9em; }
+.verdict { margin: 0 0 8px; padding: 5px 9px; font-size: 13px; font-weight: 700; border-left: 3px solid currentColor; background: rgba(0, 0, 0, 0.35); }
+.verdict small { font-weight: 400; color: var(--muted); }
+.verdict.up { color: #6fe07a; }
+.verdict.down { color: #ff6a5e; }
+.verdict.eq { color: #c9b98f; }
+.item.wornitem { margin-top: 8px; padding-top: 6px; border-top: 1px dotted #4a3a26; opacity: 0.8; }
+.item.wornitem .cap { margin: 0; }
+.legend { margin: 8px 0 0; font-size: 11.5px; color: var(--muted); }
+
+.pz { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.pzhelp { margin: 0; max-width: 520px; text-align: center; font-size: 12.5px; color: var(--bone); }
+.pzboard { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 10px 14px; background: rgba(0, 0, 0, 0.35); border: 1px solid #2f3b55; box-shadow: inset 0 0 26px rgba(127, 216, 255, 0.08); }
+.pzboard.fail { border-color: #7a2b2b; }
+.pzboard.done { border-color: #3d7a46; }
+.pzpads { display: grid; grid-template-columns: repeat(3, 58px); gap: 8px; }
+.pzpads.five { grid-template-columns: repeat(5, 46px); }
+.pzpad { width: 58px; height: 58px; min-height: 0; padding: 0; font-size: 24px; color: var(--c); background: #14121c; border: 2px solid color-mix(in srgb, var(--c) 45%, #000); border-radius: 8px; }
+.pzpad.small { width: 46px; height: 46px; font-size: 20px; }
+.pzpad.lit { background: var(--c); color: #0b0a10; box-shadow: 0 0 18px var(--c); }
+.pzpad:disabled { opacity: 0.75; }
+.pzdots { display: flex; gap: 5px; }
+.pzdots i { width: 9px; height: 9px; border-radius: 50%; background: #2a2632; }
+.pzdots i.on { background: #7fd8ff; box-shadow: 0 0 6px #7fd8ff; }
+.pzstat { margin: 0; font-size: 12.5px; color: var(--muted); min-height: 1.2em; }
+.pzstat b { color: var(--gold); }
+.pzgrid { display: grid; grid-template-columns: repeat(3, 56px); gap: 7px; }
+.pzcell { width: 56px; height: 56px; min-height: 0; padding: 0; background: #17151d; border: 2px solid #33303f; border-radius: 6px; }
+.pzcell.lit { background: radial-gradient(circle, #d9f4ff 0%, #7fd8ff 45%, #2a6f95 100%); border-color: #bfeaff; box-shadow: 0 0 14px rgba(127, 216, 255, 0.7); }
+.pzrows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; max-height: 96px; overflow-y: auto; }
+.pzrows li, .pzcur { display: flex; align-items: center; gap: 6px; }
+.pzrows small { margin-left: 8px; color: var(--bone); font-size: 12px; }
+.pzrows small b { color: var(--gold); }
+.pzgem { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; font-size: 16px; color: var(--c); background: #14121c; border: 1px solid color-mix(in srgb, var(--c) 45%, #000); border-radius: 5px; }
+.pzgem.empty { color: #554c5e; border-style: dashed; border-color: #3a3344; }
+.pzcur button { min-height: 30px; padding: 2px 10px; margin-left: 6px; }
+.note.good { color: #6fe07a; }
+.note.bad { color: #ff8a7a; }
+@media (max-height: 400px) {
+  .pzpads { grid-template-columns: repeat(6, 46px); }
+  .pzpad { width: 46px; height: 46px; font-size: 20px; }
+  .pzgrid { grid-template-columns: repeat(3, 46px); }
+  .pzcell { width: 46px; height: 46px; }
+  .pzrows { max-height: 62px; }
+}

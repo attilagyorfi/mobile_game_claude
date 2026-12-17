@@ -28,6 +28,8 @@ export function getLayout() {
   // the bought companion's active ability, once it has been learned
   const pet = G.pet.active && G.pet.owned[G.pet.active];
   if (pet && pet.act > 0 && G.petEnt) buttons.push({ id: 'pet', x: cx, y: row2, r: 20 * s });
+  // the scroll of homecoming sits alone above the dash, away from the combat buttons
+  if (G.player && G.player.scrolls > 0) buttons.push({ id: 'scroll', x: w - 40 * s, y: h - 188 * s, r: 18 * s });
   const mm = MINIMAP_SIZE;
   return {
     hpOrb: { x: 48 * s, y: h - 54 * s, r: 36 * s },

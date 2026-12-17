@@ -117,6 +117,37 @@ function buildSprites() {
     forgeFloor: S.makeStoneTile(rng, '#4a3a3c', '255,150,120', '24,8,10'),
     forgeWall: S.makeStoneTile(rng, '#190e10', '140,50,50', '0,0,0'),
   };
+  // --- camp props: own generator, so the sprites above keep their shapes ---
+  const crng = mulberry32(4242);
+  Object.assign(SPR, {
+    crates: S2.makeCrates(crng),
+    barrel: S2.makeBarrel(),
+    woodpile: S2.makeWoodpile(crng),
+    herbRack: S2.makeRack(crng, 'herb'),
+    fishRack: S2.makeRack(crng, 'fish'),
+    netRack: S2.makeRack(crng, 'net'),
+    herbTable: S2.makeHerbTable(),
+    watchPlatform: S2.makeWatchPlatform(),
+    noticeBoard: S2.makeNoticeBoard(),
+    logBench: S2.makeLogBench(),
+    wicker: [S2.makeWicker(crng), S2.makeWicker(crng), S2.makeWicker(crng)],
+    mossPost: S2.makeMossPost(),
+    lanternPole: S2.makeLanternPole(),
+    plank: S2.makePlank(crng),
+    boat: S2.makeBoat(),
+    stiltHuts: [S2.makeStiltHut(crng, '#8a7a44'), S2.makeStiltHut(crng, '#7a7450')],
+    leanTo: S2.makeLeanTo(),
+    tripod: S2.makeTripod(),
+    fountainFire: S2.makeFountainFire(),
+    courtWall: [S2.makeCourtWall(crng), S2.makeCourtWall(crng), S2.makeCourtWall(crng)],
+    stallRed: S2.makeStall('#8a2c34', '#d8c8a0'),
+    stallBlue: S2.makeStall('#2c4a6a', '#d8c8a0'),
+    bedrollBrown: S2.makeBedroll('#6a4a3a'),
+    bedrollBlue: S2.makeBedroll('#44506a'),
+    bedrollGreen: S2.makeBedroll('#5a6040'),
+    lectern: S2.makeLectern(),
+    weaponRack: S2.makeWeaponRack(),
+  });
 }
 
 function distToRoad(x, y) {
@@ -149,13 +180,28 @@ function buildWaste() {
   }
   P('fire', SPR.campfire, CAMP.x, CAMP.y + 10, 1.2, 22);
   a.lights.push({ x: CAMP.x, y: CAMP.y + 6, r: 560, kind: 'fire', h: 16, big: true });
+  // a lived-in refugee camp: tents in the north-west, the gate guard's post, the herbalist's corner
   P('tent', SPR.tents[0], 420, 4060, 1, 46);
-  P('tent', SPR.tents[1], 830, 4050, 1, 46, true);
+  P('tent', SPR.tents[1], 590, 3940, 1, 46, true);
   P('tent', SPR.tents[2], 450, 4350, 0.9, 42);
   P('ruin', SPR.ruins[1], 800, 4380, 1.1, 34);
-  P('ruin', SPR.ruins[2], 340, 4210, 1, 26);
+  P('ruin', SPR.ruins[2], 352, 4262, 1, 26);
   P('anvil', SPR.anvil, 752, 4300, 1.1, 16);
-  a.npcs = [{ id: 'aldrik', x: 548, y: 4138 }, { id: 'mira', x: 742, y: 4132 }, { id: 'kovacs', x: 700, y: 4296 }];
+  P('platform', SPR.watchPlatform, 907, 4127, 1, 26); // watch platform south of the gate
+  P('board', SPR.noticeBoard, 795, 3930, 1, 14); // bounty list by the gate
+  P('table', SPR.herbTable, 398, 4214, 1, 20);
+  P('rack', SPR.herbRack, 405, 4152, 1, 14);
+  P('crates', SPR.crates, 505, 3990, 1, 24);
+  P('barrel', SPR.barrel, 548, 4004, 1, 13);
+  P('crates', SPR.crates, 884, 4196, 0.9, 22, true);
+  P('woodpile', SPR.woodpile, 835, 4246, 1, 24);
+  P('barrel', SPR.barrel, 846, 4322, 1, 13);
+  P('bench', SPR.logBench, 552, 4204, 1, 14);
+  P('bench', SPR.logBench, 630, 4118, 1, 14, true);
+  a.npcs = [
+    { id: 'aldrik', x: 548, y: 4138 }, { id: 'mira', x: 742, y: 4132 }, { id: 'kovacs', x: 700, y: 4296 },
+    { id: 'borka', x: 446, y: 4212 }, { id: 'gergo', x: 752, y: 3968 },
+  ];
   for (const n of a.npcs) addCollider(a, { x: n.x, y: n.y - 3, r: 13 });
   // waypoint stone: the road to the later chapters
   P('waypoint', SPR.waypoint, a.waypoint.x, a.waypoint.y, 1, 0);
@@ -423,6 +469,7 @@ export function drawGround(ctx, x0, y0, x1, y1) {
   }
 
   if (a.kind === 'cave') {
+    if (a.pools) drawPools(ctx, a, x0, y0, x1, y1);
     drawCaveTiles(ctx, a, x0, y0, x1, y1);
     if (a.cracks) drawCrater(ctx, a, x0, y0, x1, y1, true);
   } else {
