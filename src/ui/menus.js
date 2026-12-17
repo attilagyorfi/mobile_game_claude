@@ -20,6 +20,7 @@ import { SLOTS, SLOT_NAMES, RARITY, BAG_MAX, maxUpgrade, describeAffix, affixLab
 import { dropItem } from '../loot/drops.js';
 import { LEGENDARIES } from '../legendaries/legendaries.js';
 import { UNIQUES } from '../loot/uniques.js';
+import { icon, SKILL_ICON, DOLL } from './icons.js';
 import { PATHS, PATH_IDS, TIER_NEED, ELEMENTS, SPELL_ELEMENT, talent, talentLock, learnTalent, pathPoints } from '../skills/talents.js';
 import { openChest } from '../chests/chests.js';
 import { startPuzzle, stopPuzzle, puzzleAct, puzzleChest, tplPuzzle, setPuzzleRender, forceNote } from '../minigames/puzzles.js';
@@ -46,6 +47,7 @@ let dlg = null; // { npc, node } while talking to an NPC
 let story = null; // { id, page } while a story screen is shown
 let guildSel = 'ember'; // guild highlighted in the chooser
 let treeTab = 'fire'; // path shown in the skill tree
+let treeSel = 'flame'; // node shown in its detail card
 let petTab = 'comp'; // companion panel: 'comp' (guild companion) | 'pet' (bought from Míra)
 let portraitRaf = 0;
 
@@ -325,27 +327,77 @@ function talentCard(n, color) {
   </div>`;
 }
 
-const TIER_TITLE = { 1: 'I. kör – alapok', 2: `II. kör – ${TIER_NEED[2]} pont után`, 3: `III. kör – ${TIER_NEED[3]} pont után · a kettő közül csak az egyik választható` };
+// ---------- skill tree: a board of icon nodes joined by arrows, paths as tabs on the right ----------
+const COLX = [40, 120, 200], ROWY = [32, 100, 168, 236];
+
+/** Where every node of a path sits on the board: spells on top, then the three tiers. */
+function treeLayout(P) {
+  const pos = {}, edges = [];
+  const two = P.spells.length === 2;
+  P.spells.forEach((id, i) => { pos[id] = [two ? COLX[i * 2] : COLX[1], ROWY[0]]; });
+  const tier = (t) => P.nodes.filter((n) => n.tier === t);
+  [1, 2, 3].forEach((t) => tier(t).forEach((n, i) => { pos[n.id] = [COLX[i * 2], ROWY[t]]; }));
+  tier(1).forEach((n, i) => edges.push([two ? P.spells[i] : P.spells[0], n.id]));
+  tier(2).forEach((n, i) => edges.push([tier(1)[i].id, n.id]));
+  tier(3).forEach((n, i) => edges.push([tier(2)[i].id, n.id]));
+  return { pos, edges };
+}
+
+function treeBoard(pid) {
+  const P = PATHS[pid], p = G.player, { pos, edges } = treeLayout(P);
+  const rank = (id) => (SPELLS[id] ? p.skills[id] : talent(id));
+  const lines = edges.map(([a, b]) => {
+    const [x1, y1] = pos[a], [x2, y2] = pos[b];
+    const d = Math.hypot(x2 - x1, y2 - y1), ux = (x2 - x1) / d, uy = (y2 - y1) / d;
+    return `<line class="${rank(b) > 0 ? 'lit' : ''}" x1="${x1 + ux * 26}" y1="${y1 + uy * 26}" x2="${x2 - ux * 30}" y2="${y2 - uy * 30}" marker-end="url(#arr${rank(b) > 0 ? 'L' : ''})"/>`;
+  }).join('');
+  const nodes = Object.keys(pos).map((id) => {
+    const isSpell = !!SPELLS[id], n = isSpell ? null : P.nodes.find((o) => o.id === id);
+    const r = rank(id), max = isSpell ? MAX_SKILL : n.max;
+    const lock = isSpell ? (!spellUnlocked(id) ? 'x' : null) : talentLock(id);
+    const can = isSpell ? !lock && r < max && p.skillPoints > 0 : !lock;
+    const dim = r === 0 && !can && !(lock === 'Nincs képességpontod');
+    const name = isSpell ? SPELLS[id].name : n.name;
+    return `<button class="tn ${isSpell ? 'spell' : ''} ${r > 0 ? 'on' : ''} ${dim ? 'dim' : ''} ${can ? 'can' : ''} ${treeSel === id ? 'sel' : ''}" style="left:${pos[id][0]}px;top:${pos[id][1]}px" data-act="treesel" data-id="${id}" aria-label="${esc(name)}, ${r} / ${max}">
+      ${icon(SKILL_ICON[id])}<i>${r}/${max}</i></button>`;
+  }).join('');
+  const [ax, ay] = pos[P.nodes.filter((n) => n.tier === 3)[0].id];
+  return `<div class="tboard" style="--c:${P.color}">
+    <svg viewBox="0 0 240 268" aria-hidden="true"><defs>
+      <marker id="arr" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0l10 5-10 5z" fill="#0c0a0d"/></marker>
+      <marker id="arrL" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0l10 5-10 5z" fill="${P.color}"/></marker>
+    </defs>${lines}</svg>
+    <span class="tor" style="left:${COLX[1]}px;top:${ay}px">vagy</span>
+    ${nodes}
+  </div>`;
+}
 
 function tplSpells() {
-  const p = G.player, P = PATHS[treeTab], spent = pathPoints(treeTab);
-  const tabs = PATH_IDS.map((id) => `<button class="gtab ${id === treeTab ? 'on' : ''}" style="--c:${PATHS[id].color}" data-act="treetab" data-id="${id}"><b>${PATHS[id].name}</b><small>${PATHS[id].element ? ELEMENTS[PATHS[id].element].name : 'Oltalom'} · ${pathPoints(id)} pont</small></button>`).join('');
-  const tiers = [1, 2, 3].map((t) => `<p class="cap tier ${spent >= TIER_NEED[t] ? 'open' : ''}">${TIER_TITLE[t]}</p>
-    <div class="tnodes ${t === 3 ? 'choice' : ''}">${P.nodes.filter((n) => n.tier === t).map((n) => talentCard(n, P.color)).join('')}</div>`).join('');
+  const p = G.player, P = PATHS[treeTab];
+  if (!SPELLS[treeSel] && !P.nodes.some((n) => n.id === treeSel)) treeSel = P.spells[0];
+  if (SPELLS[treeSel] && !P.spells.includes(treeSel)) treeSel = P.spells[0];
+  const spent = pathPoints(treeTab);
+  const tabs = PATH_IDS.map((id) => `<button class="ttab ${id === treeTab ? 'on' : ''}" style="--c:${PATHS[id].color}" data-act="treetab" data-id="${id}"><b>${PATHS[id].name}</b><small>${PATHS[id].element ? ELEMENTS[PATHS[id].element].name : 'Oltalom'} · ${pathPoints(id)} pont</small></button>`).join('');
+  const node = P.nodes.find((n) => n.id === treeSel);
+  const detail = node
+    ? `<p class="cap">${['', 'I. kör – alapok', `II. kör – ${TIER_NEED[2]} pont után nyílik`, `III. kör – ${TIER_NEED[3]} pont után · a kettő közül csak az egyik`][node.tier]}</p>${talentCard(node, P.color)}`
+    : `<p class="cap">Varázslat</p>${spellCard(treeSel)}`;
   return `${head('Varázskönyv – Képességfa')}
   <div class="pbody scroll tree">
-    <div class="gtabs five">${tabs}</div>
-    <p class="points ${p.skillPoints ? 'has' : ''}">Elkölthető képességpont: <b>${p.skillPoints}</b> <small>· ebben az útban elköltve: ${spent} · szintenként 1 pont jár, minden nem fér bele – válassz.</small></p>
-    <p class="muted lore">${P.lore}</p>
-    <p class="cap">Varázslatok</p>
-    <div class="cards">${P.spells.map(spellCard).join('')}</div>
-    ${tiers}
-    <p class="muted lore">Az ellenfelek egy része ellenáll bizonyos elemeknek, másokra érzékeny: a négyzet ellenállást, a lefelé mutató ék gyenge pontot jelöl az életcsíkjuk mellett, a főellenségekét a nevük alatt olvashatod. A kombók sebzését az ellenállás nem csökkenti.</p>
+    <div class="twrap">
+      ${treeBoard(treeTab)}
+      <div class="tdetail">
+        <p class="points ${p.skillPoints ? 'has' : ''}">Képességpont: <b>${p.skillPoints}</b> <small>· ebben az útban: ${spent}</small></p>
+        ${detail}
+        <p class="muted lore">${P.lore}</p>
+      </div>
+      <div class="ttabs">${tabs}</div>
+    </div>
+    <p class="muted lore">Koppints egy ikonra a részletekért. Szintenként 1 pont jár, minden nem fér bele – válassz. Az ellenfelek egy része ellenáll bizonyos elemeknek, másokra érzékeny: a négyzet ellenállást, a lefelé mutató ék gyenge pontot jelöl az életcsíkjuk mellett, a főellenségekét a nevük alatt olvashatod. A kombók sebzését az ellenállás nem csökkenti.</p>
     ${comboHelp()}
   </div>`;
 }
 
-const SLOT_ABBR = { ring: 'Gy', amulet: 'Am', cloak: 'Kö', wand: 'Pá' };
 const MATS = () => `Rúnapor: <b>${G.player.mats.dust}</b> · Sötét Érc: <b>${G.player.mats.ore}</b>`;
 
 function itemHtml(it) {
@@ -371,7 +423,7 @@ const VERDICT = { 1: ['up', '▲', 'erősebb a viseltnél'], 0: ['eq', '=', 'nag
 function cellHtml(it, on, act = 'pick') {
   const v = VERDICT[itemVerdict(it)];
   return `<button class="cell r-${it.rarity}${it.ancient ? ' r-ancient' : ''} ${on ? 'sel' : ''}" data-act="${act}" data-where="bag" data-key="${it.id}" style="--c:${RARITY[it.rarity].color}" aria-label="${esc(itemName(it))}, ${v[2]}">
-    <span>${SLOT_ABBR[it.slot]}</span><i class="vd ${v[0]}">${v[1]}</i>${it.up ? `<i class="up">+${it.up}</i>` : ''}${it.rune ? `<i class="rn" style="background:${RUNES[it.rune.k].color}"></i>` : ''}${it.leg ? '<i class="st">★</i>' : it.uq ? '<i class="st uq">✦</i>' : ''}
+    ${icon('i_' + it.slot)}<i class="vd ${v[0]}">${v[1]}</i>${it.up ? `<i class="up">+${it.up}</i>` : ''}${it.rune ? `<i class="rn" style="background:${RUNES[it.rune.k].color}"></i>` : ''}${it.leg ? '<i class="st">★</i>' : it.uq ? '<i class="st uq">✦</i>' : ''}
   </button>`;
 }
 
@@ -390,9 +442,8 @@ function tplEquip() {
   const slots = SLOTS.map((s) => {
     const it = p.equip[s];
     const on = sel && sel.where === 'equip' && sel.key === s;
-    return `<button class="slot ${it ? `r-${it.rarity}${it.ancient ? ' r-ancient' : ''}` : ''} ${on ? 'sel' : ''} ${it ? '' : 'empty'}" style="--c:${it ? RARITY[it.rarity].color : '#33271b'}" data-act="pick" data-where="equip" data-key="${s}" ${it ? '' : 'disabled'}>
-      <small>${SLOT_NAMES[s]}${it ? ` · <i class="worn">viselve</i> · erő ${itemScore(it)}` : ''}</small>
-      <span style="color:${it ? RARITY[it.rarity].color : 'inherit'}">${it ? esc(itemName(it)) : 'üres'}</span>
+    return `<button class="dslot ds-${s} ${it ? `r-${it.rarity}${it.ancient ? ' r-ancient' : ''}` : 'empty'} ${on ? 'sel' : ''}" style="--c:${it ? RARITY[it.rarity].color : '#4a4034'}" data-act="pick" data-where="equip" data-key="${s}" ${it ? '' : 'disabled'} aria-label="${SLOT_NAMES[s]}: ${it ? esc(itemName(it)) : 'üres'}">
+      ${icon('i_' + s)}<small>${SLOT_NAMES[s]}</small>${it && it.up ? `<i class="up">+${it.up}</i>` : ''}${it && it.rune ? `<i class="rn" style="background:${RUNES[it.rune.k].color}"></i>` : ''}
     </button>`;
   }).join('');
 
@@ -416,12 +467,12 @@ function tplEquip() {
   return `${head('Felszerelés')}
   <div class="pbody scroll two">
     <div>
-      <div class="slots">${slots}</div>
+      <div class="dollrow"><div class="doll">${DOLL}${slots}</div>
       <ul class="derived compact">
         ${li('Max HP', d.maxHp)}${li('Max Mana', d.maxMana)}
         ${li('Varázssebzés', '+' + Math.round((d.spellMult - 1) * 100) + '%')}${li('Kritikus esély', Math.round(d.crit * 100) + '%')}
         ${li('Sebzéscsökkentés', Math.round(d.dr * 100) + '%')}${li('Sebesség', Math.round(d.speed))}
-      </ul>
+      </ul></div>
       <div class="purse"><span>Arany: <b>${p.gold}</b></span><span>${MATS()}</span><span>Italok: <b>${p.potions}</b> élet · <b>${p.manaPotions}</b> mana</span><span>Hazatérés tekercse: <b>${p.scrolls}</b></span></div>
       <p class="legend"><i class="vd up">▲</i> erősebb a viseltnél · <i class="vd down">▼</i> gyengébb · <i class="vd eq">=</i> hasonló</p>
     </div>
@@ -878,7 +929,8 @@ function onClick(e) {
       if (p.skillPoints > 0 && p.skills[id] < MAX_SKILL && spellUnlocked(id)) { p.skills[id]++; p.skillPoints--; sfx('item'); }
       break;
     }
-    case 'treetab': treeTab = b.dataset.id; { const sc = panel.querySelector('.scroll'); if (sc) sc.scrollTop = 0; } break;
+    case 'treesel': treeSel = b.dataset.id; break;
+    case 'treetab': treeTab = b.dataset.id; treeSel = PATHS[treeTab].spells[0]; { const sc = panel.querySelector('.scroll'); if (sc) sc.scrollTop = 0; } break;
     case 'talent':
       if (learnTalent(b.dataset.id)) { recalc(p); sfx('item'); }
       break;

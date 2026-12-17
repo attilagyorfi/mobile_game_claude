@@ -434,3 +434,70 @@ h1, h2 { color: var(--gold-hi); text-shadow: 0 1px 0 #000, 0 0 14px rgba(200, 16
 .tnode .cfoot button { min-height: 34px; }
 .elem { display: inline-block; padding: 0 6px; margin-right: 2px; font-size: 11px; font-style: normal; color: var(--e); border: 1px solid color-mix(in srgb, var(--e) 55%, transparent); border-radius: 3px; }
 @media (max-width: 620px) { .tnodes { grid-template-columns: 1fr; } }
+
+/* ---------- v10: skill board and paper-doll inventory ---------- */
+.ico { width: 60%; height: 60%; display: block; pointer-events: none; }
+.stone, .tboard, .doll, .grid {
+  background:
+    radial-gradient(60px 40px at 22% 18%, rgba(255, 255, 255, 0.05), transparent 70%),
+    radial-gradient(90px 60px at 78% 64%, rgba(255, 255, 255, 0.04), transparent 70%),
+    radial-gradient(70px 50px at 40% 88%, rgba(0, 0, 0, 0.35), transparent 70%),
+    linear-gradient(135deg, #34323a 0%, #26242b 45%, #2e2c33 70%, #1f1d23 100%);
+  border: 2px solid #5b5560; box-shadow: inset 0 0 0 1px #0b0a0d, inset 0 0 28px rgba(0, 0, 0, 0.7), 0 0 0 1px #0b0a0d;
+}
+.twrap { display: grid; grid-template-columns: 244px minmax(0, 1fr) 128px; gap: 12px; align-items: start; }
+.tboard { position: relative; width: 244px; height: 272px; }
+.tboard > svg { position: absolute; inset: 0; width: 240px; height: 268px; }
+.tboard line { stroke: #0c0a0d; stroke-width: 5; stroke-linecap: square; }
+.tboard line.lit { stroke: var(--c); filter: drop-shadow(0 0 3px var(--c)); }
+.tn { position: absolute; width: 48px; height: 48px; min-height: 0; margin: -24px 0 0 -24px; padding: 0; display: flex; align-items: center; justify-content: center; border-radius: 3px;
+  color: #cfc6b6; background: linear-gradient(160deg, #6a4a36, #3a281d 60%, #2a1c14); border: 2px solid #8a6f55; box-shadow: inset 0 0 0 1px #1a100a, 2px 3px 0 rgba(0, 0, 0, 0.55); }
+.tn.spell { border-radius: 50%; width: 52px; height: 52px; margin: -26px 0 0 -26px; }
+.tn.on { color: #fff6e0; border-color: var(--c); box-shadow: inset 0 0 12px color-mix(in srgb, var(--c) 55%, transparent), 0 0 10px color-mix(in srgb, var(--c) 60%, transparent), 2px 3px 0 rgba(0, 0, 0, 0.55); }
+.tn.dim { filter: grayscale(1) brightness(0.55); }
+.tn.can:not(.on) { border-color: #d9c08a; animation: tnPulse 1.6s ease-in-out infinite; }
+.tn.sel { outline: 2px solid #ffe9a8; outline-offset: 2px; }
+.tn i { position: absolute; right: -6px; bottom: -7px; padding: 0 3px; font: 700 10px/14px var(--font-body, sans-serif); font-style: normal; color: #e9dcc0; background: #0d0b0e; border: 1px solid #5b5560; border-radius: 2px; }
+.tn.on i { color: var(--c); border-color: var(--c); }
+.tor { position: absolute; transform: translate(-50%, -50%); font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase; color: #8d8794; }
+@keyframes tnPulse { 50% { box-shadow: 0 0 10px rgba(217, 192, 138, 0.7), 2px 3px 0 rgba(0, 0, 0, 0.55); } }
+.tdetail { min-width: 0; }
+.tdetail .points { margin: 0 0 6px; text-align: left; }
+.tdetail .cap { margin: 0 0 4px; }
+.tdetail .tnode, .tdetail .card { min-height: 120px; }
+.ttabs { display: flex; flex-direction: column; gap: 5px; }
+.ttab { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; min-height: 48px; padding: 5px 8px; text-align: left; opacity: 0.65; border-radius: 0 6px 6px 0;
+  background: linear-gradient(135deg, #2c2a31, #19171c); border: 2px solid #4a4550; border-left: 4px solid var(--c); }
+.ttab b { font-family: var(--font-display); font-size: 11.5px; line-height: 1.15; color: var(--c); }
+.ttab small { font-size: 9px; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); }
+.ttab.on { opacity: 1; border-color: var(--c); box-shadow: inset 0 0 16px color-mix(in srgb, var(--c) 25%, transparent); }
+@media (max-width: 640px) {
+  .twrap { grid-template-columns: 244px minmax(0, 1fr); }
+  .ttabs { grid-column: 1 / -1; flex-direction: row; flex-wrap: wrap; }
+  .ttab { flex: 1 1 30%; border-radius: 0; }
+}
+
+.dollrow { display: flex; gap: 10px; align-items: flex-start; }
+.dollrow .derived { flex: 1; min-width: 0; display: flex; flex-direction: column; margin: 0; }
+.doll { position: relative; flex: 0 0 196px; width: 196px; height: 206px; }
+.dollfig { position: absolute; left: 50%; top: 8px; width: 132px; height: 190px; transform: translateX(-50%); opacity: 0.9; }
+.dslot { position: absolute; min-height: 0; padding: 0; display: flex; align-items: center; justify-content: center; color: var(--c);
+  background: linear-gradient(160deg, rgba(74, 20, 24, 0.92), rgba(34, 10, 14, 0.95)); border: 2px solid #8a7f6a; box-shadow: inset 0 0 0 1px #0b0a0d, inset 0 0 14px rgba(0, 0, 0, 0.7); border-radius: 2px; }
+.dslot.empty { color: #5a4c48; background: linear-gradient(160deg, rgba(40, 20, 22, 0.8), rgba(20, 10, 12, 0.85)); border-color: #55504a; opacity: 1; }
+.dslot[class*="r-"] { border-color: var(--c); box-shadow: inset 0 0 14px color-mix(in srgb, var(--c) 40%, transparent), 0 0 8px color-mix(in srgb, var(--c) 45%, transparent); }
+.dslot.sel { outline: 2px solid #ffe9a8; outline-offset: 1px; }
+.dslot small { position: absolute; left: 0; right: 0; bottom: 1px; text-align: center; font-size: 8.5px; letter-spacing: 0.04em; text-transform: uppercase; color: #b3a892; }
+.dslot .up { position: absolute; right: 2px; top: 1px; font: 700 10px/1 sans-serif; font-style: normal; color: #9fe69a; }
+.dslot .rn { position: absolute; left: 4px; top: 4px; width: 7px; height: 7px; transform: rotate(45deg); }
+.ds-wand { left: 8px; top: 44px; width: 48px; height: 104px; }
+.ds-cloak { left: 72px; top: 58px; width: 52px; height: 92px; }
+.ds-amulet { left: 140px; top: 10px; width: 44px; height: 44px; }
+.ds-ring { left: 140px; top: 152px; width: 44px; height: 44px; }
+.ds-ring .ico, .ds-amulet .ico { width: 62%; height: 62%; margin-bottom: 8px; }
+.ds-wand .ico, .ds-cloak .ico { width: 80%; height: auto; margin-bottom: 8px; }
+.grid { padding: 4px; gap: 3px; }
+.grid .cell { border-radius: 0; background: linear-gradient(160deg, rgba(58, 18, 22, 0.85), rgba(26, 9, 12, 0.9)); border: 1px solid #5d5148; }
+.grid .cell.empty { background: rgba(10, 8, 10, 0.55); border: 1px solid #2f2a2c; }
+.grid .cell .ico { width: 62%; height: 62%; color: var(--c); filter: drop-shadow(0 0 3px color-mix(in srgb, var(--c) 60%, transparent)); }
+.grid .cell.sel { outline: 2px solid #ffe9a8; outline-offset: -1px; }
+@media (max-width: 620px) { .dollrow { flex-direction: column; } }

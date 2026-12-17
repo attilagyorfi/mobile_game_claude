@@ -57,12 +57,12 @@ export const PATHS = {
     name: 'A Láng Útja', element: 'fire', color: '#ff8a3c', spells: ['flame', 'hellfire'],
     lore: 'Perzselő erő és utóégés. Aki ezt az utat járja, annak nyomán a föld is ég.',
     nodes: [
-      { id: 'f1', tier: 1, max: 3, name: 'Izzó tenyér', fx: (r) => `+${8 * r}% Tűz-sebzés` },
       { id: 'f2', tier: 1, max: 3, name: 'Hosszú láng', fx: (r) => `A csóva hatótávja +${8 * r}%, manaigénye −${10 * r}%` },
+      { id: 'f1', tier: 1, max: 3, name: 'Izzó tenyér', fx: (r) => `+${8 * r}% Tűz-sebzés` },
       { id: 'f3', tier: 2, max: 3, name: 'Futótűz', fx: (r) => `Az utóégés sebzése +${30 * r}%, ideje +${(0.5 * r).toFixed(1)} mp` },
       { id: 'f4', tier: 2, max: 3, name: 'Meteorzápor', fx: (r) => `+${r} meteor, a töltési idő −${5 * r}%` },
-      { id: 'f5', tier: 3, max: 1, name: 'Perzselt föld', fx: () => 'A becsapódó meteorok helyén 3 másodpercig ég a föld, és sebzi a benne állókat' },
       { id: 'f6', tier: 3, max: 1, name: 'Olvasztó hő', fx: () => 'A Tűz-sebzésed az ellenfelek Tűz-ellenállásának 60%-át figyelmen kívül hagyja' },
+      { id: 'f5', tier: 3, max: 1, name: 'Perzselt föld', fx: () => 'A becsapódó meteorok helyén 3 másodpercig ég a föld, és sebzi a benne állókat' },
     ],
   },
   frost: {

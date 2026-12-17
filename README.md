@@ -148,3 +148,9 @@ Quest content and order are unchanged; balance was reworked on purpose.
 - **Save**: talent ranks are the new `player.talents` object (empty when missing).
 - New module: `src/skills/talents.js`.
 
+## Skill board and paper-doll inventory (v10)
+
+- The skill tree is drawn as a stone board of icon nodes joined by arrows (spells on top, three tiers below, the two capstones side by side), with the five paths as tabs on the right and a detail card for the selected node.
+- The equipment screen shows the four slots around the hero's four-armed silhouette, and the bag is an icon grid; the stronger / weaker markers are unchanged.
+- All icons are original inline SVG line art (`src/ui/icons.js`).
+
