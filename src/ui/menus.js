@@ -907,8 +907,8 @@ function paintPortraits(ts) {
     }
     const gear = cv.dataset.gear === '1', sc = h / (gear ? 94 : 120), both = !!cv.dataset.comp; // the character sheet portrait is framed tighter
     // the chooser shows the hero mid-cast every few seconds, so the rune vortex is seen
-    drawHeroPortrait(c, id, w * (both ? 0.36 : 0.5), h * (gear ? 0.95 : 0.92), sc, t, both && t % 5 > 2.6, cv.dataset.gear ? portraitGear(cv.dataset.gear === 'show') : null);
-    if (both) { c.save(); c.translate(w * 0.77, h * 0.92); c.scale(sc * 0.82, sc * 0.82); drawCompSprite(c, g.comp, STILL_COMP, t); c.restore(); }
+    drawHeroPortrait(c, id, w * (both ? 0.31 : 0.5), h * (gear ? 0.95 : 0.92), sc, t, both && t % 5 > 2.6, cv.dataset.gear ? portraitGear(cv.dataset.gear === 'show') : null);
+    if (both) { c.save(); c.translate(w * 0.8, h * 0.92); c.scale(sc * 0.82, sc * 0.82); drawCompSprite(c, g.comp, STILL_COMP, t); c.restore(); }
   }
   portraitRaf = requestAnimationFrame(paintPortraits);
 }
