@@ -213,7 +213,7 @@ function tplGuild() {
   return `<div class="phead"><h2>Válassz rendet</h2></div>
   <div class="pbody scroll guild">
     <div class="gbody" style="--c:${g.color}">
-      <canvas class="gport" data-guild="${guildSel}" data-comp="1" width="340" height="300"></canvas>
+      <canvas class="gport" data-guild="${guildSel}" data-gear="show" data-comp="1" width="340" height="300"></canvas>
       <div class="ginfo">
         <div class="gtabs">${tabs}</div>
         <h3 style="color:${g.color}">${g.name}</h3>
@@ -882,6 +882,10 @@ function render() {
   if (!portraitRaf && panel.querySelector('canvas[data-guild]')) portraitRaf = requestAnimationFrame(paintPortraits);
 }
 
+// gear shown on the guild chooser while the hero wears nothing yet: a full set, so the look of worn items can be judged
+const SHOW_GEAR = Object.fromEntries(SLOTS.map((sl, i) => [sl, { rarity: ['rare', 'magic', 'rare', 'legendary', 'magic'][i % 5] }]));
+const portraitGear = (showcase) => (showcase && !SLOTS.some((sl) => G.player.equip[sl]) ? SHOW_GEAR : G.player.equip);
+
 const STILL_COMP = { face: -1, moving: false, ph: 0, bite: 0 };
 
 /** Animate the procedural portraits (hero and companion) of the open menu. */
@@ -901,9 +905,9 @@ function paintPortraits(ts) {
       c.save(); c.translate(w * 0.5, h * 0.9); c.scale(sc, sc); drawCompSprite(c, g.comp, STILL_COMP, t); c.restore();
       continue;
     }
-    const gear = !!cv.dataset.gear, sc = h / (gear ? 94 : 120), both = !!cv.dataset.comp; // the character sheet portrait is framed tighter
+    const gear = cv.dataset.gear === '1', sc = h / (gear ? 94 : 120), both = !!cv.dataset.comp; // the character sheet portrait is framed tighter
     // the chooser shows the hero mid-cast every few seconds, so the rune vortex is seen
-    drawHeroPortrait(c, id, w * (both ? 0.36 : 0.5), h * (gear ? 0.95 : 0.92), sc, t, both && t % 5 > 2.6, gear ? G.player.equip : null);
+    drawHeroPortrait(c, id, w * (both ? 0.36 : 0.5), h * (gear ? 0.95 : 0.92), sc, t, both && t % 5 > 2.6, cv.dataset.gear ? portraitGear(cv.dataset.gear === 'show') : null);
     if (both) { c.save(); c.translate(w * 0.77, h * 0.92); c.scale(sc * 0.82, sc * 0.82); drawCompSprite(c, g.comp, STILL_COMP, t); c.restore(); }
   }
   portraitRaf = requestAnimationFrame(paintPortraits);
