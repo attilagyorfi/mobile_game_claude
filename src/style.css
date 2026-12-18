@@ -356,6 +356,8 @@ h1, h2 { color: var(--gold-hi); text-shadow: 0 1px 0 #000, 0 0 14px rgba(200, 16
 .gcard > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .gcard b { font-family: var(--font-display); }
 .gmini { width: 66px; height: auto; flex: none; }
+.gmini.gbig { width: 124px; }
+@media (max-width: 620px) { .gmini.gbig { width: 104px; } }
 .ptabs { grid-template-columns: 1fr 1fr; max-width: none; margin: 8px 14px 0; }
 .ptabs button { min-height: 40px; }
 @media (max-width: 620px) { .gtabs { grid-template-columns: repeat(2, 1fr); } .gbody { grid-template-columns: 1fr; } .gport { max-width: 220px; margin: 0 auto; position: static; } }

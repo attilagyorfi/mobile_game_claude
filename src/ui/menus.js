@@ -194,7 +194,7 @@ function guildCard() {
   if (!hasGuild()) return '';
   const g = guild(), C = compInfo();
   return `<div class="gcard" style="--c:${g.color}">
-    <canvas class="gmini" data-guild="${guildId()}" data-gear="1" width="132" height="150"></canvas>
+    <canvas class="gmini gbig" data-guild="${guildId()}" data-gear="1" width="264" height="300"></canvas>
     <div>
       <b style="color:${g.color}">${g.name}</b>
       <small>Erény: ${g.trait} · Társ: ${C.name}, ${C.title}</small>
@@ -901,9 +901,9 @@ function paintPortraits(ts) {
       c.save(); c.translate(w * 0.5, h * 0.9); c.scale(sc, sc); drawCompSprite(c, g.comp, STILL_COMP, t); c.restore();
       continue;
     }
-    const sc = h / 120, both = !!cv.dataset.comp;
+    const gear = !!cv.dataset.gear, sc = h / (gear ? 94 : 120), both = !!cv.dataset.comp; // the character sheet portrait is framed tighter
     // the chooser shows the hero mid-cast every few seconds, so the rune vortex is seen
-    drawHeroPortrait(c, id, w * (both ? 0.36 : 0.5), h * 0.92, sc, t, both && t % 5 > 2.6, cv.dataset.gear ? G.player.equip : null);
+    drawHeroPortrait(c, id, w * (both ? 0.36 : 0.5), h * (gear ? 0.95 : 0.92), sc, t, both && t % 5 > 2.6, gear ? G.player.equip : null);
     if (both) { c.save(); c.translate(w * 0.77, h * 0.92); c.scale(sc * 0.82, sc * 0.82); drawCompSprite(c, g.comp, STILL_COMP, t); c.restore(); }
   }
   portraitRaf = requestAnimationFrame(paintPortraits);
