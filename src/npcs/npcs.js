@@ -278,6 +278,7 @@ export function dialogFor(id) {
     options.push({ label: 'Ég veled', cls: 'ghost', run: () => null });
     let text = N.greet;
     if (id === 'aldrik' && qState('m4') === 'done' && !G.flags.ch2) text = ['Malakor elbukott, és a tábor szélén felizzott a rend ősi Útpontja. Ha készen állsz, megbeszéljük, hová vezet.'];
+    else if (id === 'aldrik' && qState('o5') === 'done' && !G.flags.ch4) text = ['Az Útpont megint világít, gyermekem – és észak felé húz, a Dermedt Orom felé. Ha kipihented a trónterem csatáját, beszélnünk kell róla.'];
     else if (id === 'aldrik' && G.flags.ch2) text = ['Vén csontjaimnak nem tesz jót ez az út, de ahol te jársz, gyermekem, ott a helyem. Mondd, mi kell?'];
     return { text, options };
   };

@@ -7,6 +7,7 @@ import { burst } from '../engine/particles.js';
 import { addHazard } from '../elites/elites.js';
 import { freeSpot, pointBlocked } from '../world/world.js';
 import { sfx } from '../audio/audio.js';
+import { CHAMPIONS4 } from '../chapters/peak.js';
 
 export const ABILITIES = {
   quake: 'Földindulás', mortar: 'Záporozó csapás', volley: 'Sortűz', ring: 'Körkörös átok',
@@ -30,6 +31,7 @@ export const CHAMPIONS = {
     { type: 'devourer', x: 880, y: 2980, L: 19, name: 'Vespera, a Hamvak Apátnője', tag: 'mb_abbess', kit: ['ring', 'mortar', 'summon'], elem: 'ember', minion: 'voidling' },
     { type: 'ripper', x: 4720, y: 2440, L: 20, name: 'Az Éjszárnyú', tag: 'mb_night', kit: ['leap', 'volley', 'cross', 'frenzy'], elem: 'dark' },
   ],
+  peak: CHAMPIONS4,
 };
 
 // One champion waits half-way through every cave (placed by the dungeon builder).
@@ -48,6 +50,7 @@ export const BOUNTIES = {
   waste: [...CHAMPIONS.waste, CAVE_CHAMPIONS.catacomb, CAVE_CHAMPIONS.rift],
   marsh: [...CHAMPIONS.marsh, CAVE_CHAMPIONS.sanctum, CAVE_CHAMPIONS.drowned],
   capital: [...CHAMPIONS.capital, CAVE_CHAMPIONS.archive, CAVE_CHAMPIONS.voidforge],
+  peak: [...CHAMPIONS.peak],
 };
 export const bountyGold = (c) => 120 + c.L * 30;
 

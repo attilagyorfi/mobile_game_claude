@@ -3,6 +3,7 @@
 import { G, banner, toast } from '../engine/state.js';
 import { world, areas, ZONES, RITUAL, CAVES, RIFTS, surfaceOf } from '../world/world.js';
 import { QUESTS2, ORDER2_MAIN, ORDER2_SIDE } from '../chapters/quests2.js';
+import { QUESTS4, ORDER4_MAIN, ORDER4_SIDE } from '../chapters/peak.js';
 import { gainXp } from '../player/player.js';
 import { generateItem, BAG_MAX, RARITY } from '../loot/items.js';
 import { spawnDrop } from '../loot/drops.js';
@@ -11,7 +12,7 @@ import { sfx } from '../audio/audio.js';
 
 const riftCount = () => RIFTS.filter((r) => G.riftsClosed[r.id]).length;
 
-export const QUEST_ORDER = ['m1', 'm2', 'm3', 'm4', ...ORDER2_MAIN, 'k1', 'k2', 'p1', ...ORDER2_SIDE];
+export const QUEST_ORDER = ['m1', 'm2', 'm3', 'm4', ...ORDER2_MAIN, ...ORDER4_MAIN, 'k1', 'k2', 'p1', ...ORDER2_SIDE, ...ORDER4_SIDE];
 
 export const QUESTS = {
   m1: {
@@ -118,7 +119,7 @@ export const QUESTS = {
   },
 };
 
-Object.assign(QUESTS, QUESTS2);
+Object.assign(QUESTS, QUESTS2, QUESTS4);
 
 const counters = (id) => (G.quests[id] && G.quests[id].c) || {};
 

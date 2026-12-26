@@ -190,7 +190,7 @@ function tplWaypoint() {
   return `${head('Útpont')}
   <div class="pbody scroll">
     <p class="muted">A rend rúnakövei összekötik a fejezetek táborait. A karaván – Aldrik, Míra és Alamahn – követ téged.</p>
-    <div class="cards three">${rows}</div>
+    <div class="cards three wp">${rows}</div>
   </div>`;
 }
 
@@ -573,6 +573,7 @@ function tplPause() {
       <button data-act="cheatwp2">2. Fejezet Útpont feloldása</button>
       <button data-act="cheatlvl5">+5 Szint</button>
       <button data-act="cheatwp3">3. Fejezet Útpont feloldása</button>
+      <button data-act="cheatwp4">4. Fejezet Útpont feloldása</button>
       <button data-act="cheatxar">Teleport Xar'Thul elé</button>
       <button data-act="cheatlvl10">+10 Szint</button>
       <button class="ghost" data-act="debughide">Debug mód elrejtése</button>` : ''}
@@ -1120,9 +1121,10 @@ function onClick(e) {
       note = `Tesztmód: ${p.level}. szint.`;
       break;
     case 'cheatwp3': G.flags.wp2 = G.flags.wp3 = true; note = 'Tesztmód: a Bukott Főváros Útpontja feloldva – keresd a rúnakövet a táborban.'; break;
+    case 'cheatwp4': G.flags.wp2 = G.flags.wp3 = G.flags.wp4 = true; note = 'Tesztmód: a Dermedt Orom Útpontja feloldva – keresd a rúnakövet a táborban.'; break;
     case 'cheatxar': {
       // finish everything before the final quest, then jump in front of the throne room
-      for (const q of QUEST_ORDER) if (QUESTS[q].main && q !== 'o5') G.quests[q] = { s: 'done', c: {} };
+      for (const q of QUEST_ORDER) if (QUESTS[q].main && q !== 'o5' && (QUESTS[q].chapter || 1) < 4) G.quests[q] = { s: 'done', c: {} };
       Object.assign(G.flags, { malakor: true, catGuard: true, seal: true, introSeen: true, outroSeen: true, wp2: true, wp3: true, vaelenMet: true, vorgath: true, vortexTaught: true, codex: true, archivist: true, forgeLord: true, voidcore: true, story_intro2: true, story_outro2: true, story_intro3: true });
       for (const id of ['s1', 's2', 's3']) G.riftsClosed[id] = true;
       if (!G.quests.o5 || G.quests.o5.s !== 'done') G.quests.o5 = { s: 'active', c: {} };

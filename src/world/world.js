@@ -148,6 +148,24 @@ function buildSprites() {
     lectern: S2.makeLectern(),
     weaponRack: S2.makeWeaponRack(),
   });
+  // --- Chapter IV: its own generator again, so nothing older changes shape ---
+  const prng = mulberry32(5150);
+  Object.assign(SPR, {
+    snow: S2.makeTintGround(prng, { base: '#76838f', patches: ['150,165,180', '96,110,126', '60,72,88'], dark: '24,32,44', light: '225,238,248' }),
+    ice: [S.makeRock(prng, true, '#8fd8ff'), S.makeRock(prng, false, '#8fd8ff'), S.makeRock(prng, true, '#d6f3ff')].map(frosted),
+    frostAnchor: S2.makeAnchor('#7fd4ff'),
+  });
+}
+
+/** Turn a rock sprite into ice: a pale blue wash, lighter towards the top, only where the rock is. */
+function frosted(sp) {
+  const g = sp.img.getContext('2d'), h = sp.img.height;
+  g.globalCompositeOperation = 'source-atop';
+  const gr = g.createLinearGradient(0, 0, 0, h);
+  gr.addColorStop(0, 'rgba(225,245,255,0.8)'); gr.addColorStop(0.6, 'rgba(120,190,230,0.6)'); gr.addColorStop(1, 'rgba(60,110,160,0.55)');
+  g.fillStyle = gr; g.fillRect(0, 0, sp.img.width, h);
+  g.globalCompositeOperation = 'source-over';
+  return sp;
 }
 
 function distToRoad(x, y) {
@@ -507,7 +525,7 @@ export function drawGround(ctx, x0, y0, x1, y1) {
     const pulse = closed ? 0 : 0.6 + Math.sin(G.time * 3 + r.x) * 0.3;
     if (r.kind) {
       // anchor / seal: a rune ring around the pylon, dark once broken
-      const col = r.kind === 'seal' ? '255,74,90' : '208,92,255';
+      const col = r.kind === 'seal' ? '255,74,90' : r.kind === 'frost' ? '127,212,255' : '208,92,255';
       ctx.strokeStyle = closed ? 'rgba(50,44,56,0.7)' : `rgba(${col},${pulse})`;
       ctx.lineWidth = 3;
       ctx.beginPath(); ctx.ellipse(r.x, r.y, 78, 60, 0, 0, TAU); ctx.stroke();

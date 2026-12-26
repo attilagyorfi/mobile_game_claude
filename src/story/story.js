@@ -1,5 +1,8 @@
 // Story texts (Hungarian): prologue and the end of Chapter I.
+import { STORY4 } from '../chapters/peak.js';
+
 export const STORY = {
+  ...STORY4,
   intro: {
     eyebrow: 'Prológus', flag: 'introSeen',
     title: 'Az égi jel',

@@ -188,3 +188,11 @@ Quest content and order are unchanged; balance was reworked on purpose.
 ## Automatic quality (v16)
 
 - With **Automatikus minőség** on (the default for new installs) the game watches its frame rate, steps the graphics preset down when it stutters and back up after a long smooth stretch. Choosing a preset by hand turns it off.
+
+## Chapter IV: A Dermedt Orom (v17)
+
+- **New region** (`src/chapters/peak.js`): the frozen mountain where the order first sealed the Void. It opens on the waypoint after Xar'Thul falls. Five zones (pinewood, the silent watch-house, the starfall crater, the roaring glacier, the summit), its own camp, twelve chests, three champions with bounties, snowstorms and its own music.
+- **Five main quests** (`v1`–`v5`) and two side quests (`w1`, `w2`), appended after the existing chain; nothing earlier changes. The story follows Ilvar, the first Grand Master, who became the seal of the First Rift.
+- **New enemies** (`src/enemies/types4.js`), levels 23–27: Dérszülött (swarm), Jégszarvú (telegraphed straight charge), Dérlátó (homing shards and closing frost patches), Gleccserőr (ground lance), all weak to fire.
+- **Boss**: Ilvar, a Megfagyott Nagymester, in three phases (shard fans and a lance; blizzard spirals with three lances; four lances and a closing cage of frost).
+- Saves only grow: new quest ids, flags (`ch4`, `ilvar`, `ilvar1`–`3`, `peakwarden`, `starice`), rift ids `f1`–`f4` and chest ids `pk1`–`pk12`.

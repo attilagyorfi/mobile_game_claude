@@ -1,6 +1,8 @@
 // Pure data for the later chapters: outdoor map specs (built by outdoor.js)
 // and cave layouts (built by dungeon.js). No game logic lives here.
 
+import { PEAK, WAYPOINT4 } from './peak.js';
+
 const SHARD = { label: 'Dimenzió-szilánk felvétele', title: 'Dimenzió-szilánk', sub: 'Hideg, mint a csillagok közti űr', glow: 'dark' };
 
 // [x, y, level, types ('*' = elite), patrol target?, { name, tag } for the elite?]
@@ -333,11 +335,12 @@ const CAPITAL = {
   },
 };
 
-export const OUTDOOR_SPECS = [MARSH, CAPITAL];
+export const OUTDOOR_SPECS = [MARSH, CAPITAL, PEAK];
 
 /** Waypoint network: one stone in every chapter camp. */
 export const WAYPOINTS = [
   { area: 'waste', chapter: 'I. fejezet', name: 'A Kies Puszta', camp: 'Menedéktábor', open: () => true },
   { area: 'marsh', chapter: 'II. fejezet', name: 'Az Árnyékláp', camp: 'Őrtorony Tábora', open: (F) => !!F.malakor || !!F.wp2, lock: 'Megnyílik, ha legyőzted Malakort' },
   { area: 'capital', chapter: 'III. fejezet', name: 'A Bukott Főváros', camp: 'Menekültek Udvara', open: (F) => !!F.vorgath || !!F.wp3, lock: 'Megnyílik, ha legyőzted Vorgathot' },
+  WAYPOINT4,
 ];

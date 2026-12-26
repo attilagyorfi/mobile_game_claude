@@ -14,6 +14,7 @@ import { sfx } from '../audio/audio.js';
 import { elementHit, statusDamageMult, drawStatus } from '../combos/combos.js';
 import { RESIST, ELEMENTS, SPELL_ELEMENT, elementMult, resistOf, resistTags, talent } from '../skills/talents.js';
 import { TYPES3, makeAI3, drawType3 } from './bosses.js';
+import { TYPES4, RESIST4, makeAI4, drawType4 } from './types4.js';
 import { makeChampionAI } from './champions.js';
 import { hpScale, dmgScale, xpFactor, MINI } from '../engine/balance.js';
 import { hasUnique } from '../loot/uniques.js';
@@ -28,7 +29,8 @@ export const ENEMY_TYPES = {
   malakor: { name: 'Malakor, a Dimenzió Hírnöke', hp: 1050, speed: 96, dmg: 24, r: 30, h: 126, xp: 900, mass: 10, ai: 'malakor', boss: true },
 };
 
-Object.assign(ENEMY_TYPES, TYPES2, TYPES3);
+Object.assign(ENEMY_TYPES, TYPES2, TYPES3, TYPES4);
+Object.assign(RESIST, RESIST4);
 ENEMY_TYPES.wraith.float = true; ENEMY_TYPES.malakor.float = true;
 ENEMY_TYPES.skeleton.gore = 'bone'; ENEMY_TYPES.wraith.gore = 'dark';
 
@@ -480,7 +482,7 @@ const AI = {
   },
 };
 
-Object.assign(AI, makeAI({ move, hit, shoot, slamBlast, spawn: spawnEnemy }), makeAI3({ move, hit, shoot, slamBlast, spawn: spawnEnemy }));
+Object.assign(AI, makeAI({ move, hit, shoot, slamBlast, spawn: spawnEnemy }), makeAI3({ move, hit, shoot, slamBlast, spawn: spawnEnemy }), makeAI4({ move, hit, shoot, slamBlast, spawn: spawnEnemy }));
 const updateChampion = makeChampionAI({ shoot, spawn: spawnEnemy });
 
 function idleAI(e, dt, p, dp) {
@@ -891,7 +893,7 @@ export function drawEnemy(ctx, e, time) {
   if (e.elite) ctx.scale(1.25, 1.25);
   else if (e.mini) ctx.scale(MINI.size, MINI.size);
   else if (e.small) ctx.scale(0.8, 0.8);
-  if (drawType2(ctx, e, time) || drawType3(ctx, e, time)) { /* later-chapter enemy or cave guardian */ }
+  if (drawType2(ctx, e, time) || drawType3(ctx, e, time) || drawType4(ctx, e, time)) { /* later-chapter enemy or cave guardian */ }
   else if (e.type === 'skeleton') drawSkeleton(ctx, e);
   else if (e.type === 'hound') drawHound(ctx, e);
   else if (e.type === 'wraith') drawWraith(ctx, e, time);

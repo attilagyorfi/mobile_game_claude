@@ -83,7 +83,7 @@ function applyAmbience() {
   if (!ac) return;
   const t = ac.currentTime;
   // marsh: muffled wind over the low drone; city: both drones under a hollow wind
-  const A = { surface: [0.05, 0, 0.1, 320], cave: [0, 0.07, 0.025, 140], marsh: [0.03, 0.035, 0.05, 180], city: [0.045, 0.05, 0.07, 240], rift: [0, 0.08, 0.05, 420] }[ambience] || [0, 0, 0, 320];
+  const A = { surface: [0.05, 0, 0.1, 320], cave: [0, 0.07, 0.025, 140], marsh: [0.03, 0.035, 0.05, 180], city: [0.045, 0.05, 0.07, 240], rift: [0, 0.08, 0.05, 420], peak: [0.03, 0.02, 0.13, 520] }[ambience] || [0, 0, 0, 320];
   drone.g.gain.setTargetAtTime(A[0], t, 0.8);
   caveDrone.g.gain.setTargetAtTime(A[1], t, 0.8);
   wind.g.gain.setTargetAtTime(A[2], t, 0.8);
@@ -192,13 +192,13 @@ export function sfx(name) {
 export function updateAudio(dt, flameOn) {
   if (!ac) return;
   updateMusic(dt);
-  if (ambientOn && ambience === 'surface') {
+  if (ambientOn && (ambience === 'surface' || ambience === 'peak')) {
     // slow random gusts sweep the wind filter
     gustT -= dt;
     if (gustT <= 0) {
       gustT = 2.5 + Math.random() * 4;
       const t = ac.currentTime;
-      wind.f.frequency.setTargetAtTime(220 + Math.random() * 520, t, 1.2);
+      wind.f.frequency.setTargetAtTime((ambience === 'peak' ? 420 : 220) + Math.random() * 520, t, 1.2);
       wind.g.gain.setTargetAtTime(0.06 + Math.random() * 0.1, t, 1.2);
     }
   } else if (ambientOn && (ambience === 'marsh' || ambience === 'city' || ambience === 'rift')) {
@@ -253,6 +253,7 @@ const MOODS = {
   surface: { root: 110, scale: [0, 2, 3, 7, 8, 10], bpm: 52, dens: 0.42, wave: 'triangle' },
   marsh: { root: 98, scale: [0, 1, 3, 5, 7, 8], bpm: 44, dens: 0.36, wave: 'sine' },
   city: { root: 92.5, scale: [0, 1, 4, 5, 7, 8], bpm: 50, dens: 0.4, wave: 'triangle' },
+  peak: { root: 123.5, scale: [0, 2, 3, 7, 9, 10], bpm: 46, dens: 0.34, wave: 'sine' },
   cave: { root: 82.4, scale: [0, 3, 5, 6, 7, 10], bpm: 40, dens: 0.3, wave: 'sine' },
   rift: { root: 73.4, scale: [0, 1, 3, 6, 7, 9], bpm: 62, dens: 0.45, wave: 'triangle' },
   boss: { root: 82.4, scale: [0, 1, 3, 5, 6, 8], bpm: 104, dens: 0.62, wave: 'sawtooth', drive: true },

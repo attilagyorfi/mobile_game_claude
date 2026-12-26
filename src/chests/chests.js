@@ -59,6 +59,11 @@ export function openChest(c, solved = false) {
     addText(c.x, c.y - 50, 'Csillagvas', '#ffd84a', 15, true);
     toast('Megtaláltad a Fekete Citadella csillagvastömbjét!', 3);
   }
+  if (c.special === 'starice') {
+    G.flags.starice = true;
+    addText(c.x, c.y - 50, 'Csillagjég', '#8fd8ff', 15, true);
+    toast('Megtaláltad a kráter csillagjegét!', 3);
+  }
   if (c.special === 'plans') {
     G.flags.plans = true;
     addText(c.x, c.y - 50, 'A Bástya tervei', '#ffd84a', 15, true);

@@ -20,7 +20,7 @@ export function buildOutdoor(spec) {
     arenaBoss: spec.arenaBoss || null, mapTint: spec.mapTint || '#2c3028', edge: spec.edge || '6,5,4',
     ambient: spec.ambient || 'surface', slow: spec.slow || 0,
   });
-  const ALIAS = { wall0: () => SPR.walls[0], wall1: () => SPR.walls[1], wall2: () => SPR.walls[2], obs0: () => SPR.obsidian[0], obs1: () => SPR.obsidian[1], banners: () => SPR.banners[0], banner1: () => SPR.banners[1], column0: () => SPR.columns[0], column1: () => SPR.columns[1] };
+  const ALIAS = { wall0: () => SPR.walls[0], wall1: () => SPR.walls[1], wall2: () => SPR.walls[2], obs0: () => SPR.obsidian[0], obs1: () => SPR.obsidian[1], banners: () => SPR.banners[0], banner1: () => SPR.banners[1], column0: () => SPR.columns[0], column1: () => SPR.columns[1], ice0: () => SPR.ice[0], ice1: () => SPR.ice[1], ice2: () => SPR.ice[2] };
   /** spr may be a sprite or a key of SPR; `extra` adds colliders at [dx, dy] offsets (r = 30). */
   const P = (kind, spr, x, y, sc = 1, cr = 0, flip = false, extra = null) => {
     const sp = typeof spr === 'string' ? (ALIAS[spr] ? ALIAS[spr]() : SPR[spr]) : spr;
@@ -146,7 +146,7 @@ export function buildOutdoor(spec) {
 
   // --- dimension anchors / seals: breakable pylons ---
   for (const r of a.rifts) {
-    P('anchor', r.kind === 'seal' ? SPR.sealPylon : SPR.anchor, r.x, r.y - 6, 1, 24);
+    P('anchor', r.kind === 'seal' ? SPR.sealPylon : r.kind === 'frost' ? SPR.frostAnchor : SPR.anchor, r.x, r.y - 6, 1, 24);
     a.lights.push({ x: r.x, y: r.y, r: 300, kind: 'rift', h: 100, rift: r.id });
   }
   for (const q of a.relics) a.lights.push({ x: q.x, y: q.y, r: 190, kind: 'portal', h: 40, relic: q.flag });

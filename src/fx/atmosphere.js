@@ -12,6 +12,7 @@ const THEMES = {
   waste: { tint: '150,84,34', edge: 0.1, fog: '150,130,105', fogA: 0.05, fogMin: 2 },
   marsh: { tint: '40,110,80', edge: 0.12, fog: '120,165,140', fogA: 0.1, fogMin: 1 },
   capital: { tint: '120,40,150', edge: 0.1, fog: '95,80,105', fogA: 0.06, fogMin: 2 },
+  peak: { tint: '70,120,170', edge: 0.11, fog: '190,210,230', fogA: 0.07, fogMin: 1 },
   cave: { tint: '0,0,0', edge: 0.3, fog: '90,90,110', fogA: 0.04, fogMin: 2 },
 };
 export const themeId = () => (world.kind === 'cave' ? 'cave' : THEMES[world.id] ? world.id : 'waste');
@@ -43,8 +44,8 @@ export function skyLight() {
 // ---------- weather (v15) ----------
 // Every outdoor region has its own spell of bad weather that comes and goes: rain with thunder
 // on the marsh, a dust storm on the waste, an ash fall over the capital. Cosmetic only.
-const WEATHER = { waste: 'storm', marsh: 'rain', capital: 'ash' };
-export const WEATHER_NAMES = { storm: 'Porvihar', rain: 'Eső', ash: 'Hamueső' };
+const WEATHER = { waste: 'storm', marsh: 'rain', capital: 'ash', peak: 'snow' };
+export const WEATHER_NAMES = { storm: 'Porvihar', rain: 'Eső', ash: 'Hamueső', snow: 'Hóvihar' };
 const weather = { kind: null, on: false, t: rand(40, 80), k: 0, flash: 0, boltT: 8, area: '' };
 /** Test mode: flip the weather of the region at once. */
 export function toggleWeather() { weather.t = 0; }
@@ -68,6 +69,8 @@ function updateWeather(dt, x0, y0, x1, y1) {
     for (let i = 0, n = Math.floor(dt * 46 * k + Math.random()); i < n; i++) emit('frost', rx(), ry(), rand(-14, 14), -rand(18, 46), rand(0.18, 0.3), rand(1.4, 2.4), 0, 1, 220, 0.55);
     weather.boltT -= dt;
     if (weather.boltT <= 0 && weather.k > 0.6) { weather.boltT = rand(9, 22); weather.flash = 1; thunder(); }
+  } else if (kind === 'snow') {
+    for (let i = 0, n = Math.floor(dt * 26 * k + Math.random()); i < n; i++) emit('white', rx(), y0 - 10, rand(-90, -30), rand(60, 120), rand(2.4, 3.6), rand(1.6, 3), 0, 0, 0, 0.75);
   } else if (kind === 'storm') {
     for (let i = 0, n = Math.floor(dt * 30 * k + Math.random()); i < n; i++) emit('dust', x0 - 30, ry(), rand(260, 420), rand(-20, 30), rand(1.1, 1.9), rand(3, 6), 0, 0, 0, 0.5);
   } else {
@@ -93,6 +96,16 @@ function drawWeather(ctx, w, h, time) {
     }
     ctx.stroke();
     if (weather.flash > 0) { ctx.fillStyle = `rgba(210,225,255,${0.3 * weather.flash * weather.flash})`; ctx.fillRect(0, 0, w, h); }
+  } else if (weather.kind === 'snow') {
+    ctx.fillStyle = `rgba(190,210,230,${0.13 * k})`; ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = `rgba(240,248,255,${0.75 * k})`;
+    for (let i = 0, n = Math.round(90 * k * q); i < n; i++) {
+      // flakes driven sideways by the wind, each with its own speed and size
+      const sp = 0.22 + (i % 7) * 0.035, y = ((i * 0.377 + time * sp) % 1) * (h + 20) - 10;
+      const x = (((i * 0.6180339 - time * sp * 0.6 + Math.sin(time * 1.3 + i) * 0.01) % 1) + 1) % 1 * (w + 40) - 20;
+      const s = 1.5 + (i % 3);
+      ctx.fillRect(x, y, s, s);
+    }
   } else if (weather.kind === 'storm') {
     ctx.fillStyle = `rgba(150,110,70,${0.17 * k})`; ctx.fillRect(0, 0, w, h);
     ctx.strokeStyle = `rgba(215,180,130,${0.2 * k})`; ctx.lineWidth = 1.6;
@@ -132,6 +145,9 @@ export function updateAtmosphere(dt, x0, y0, x1, y1) {
         emit('white', pool.x + Math.cos(a) * d, pool.y + Math.sin(a) * d * 0.85, 0, 0, rand(0.35, 0.7), rand(1.5, 3), 0, 0, 0, 0.55);
       }
     }
+  } else if (id === 'peak') {
+    // a few flakes always drift across the mountain
+    if (Math.random() < dt * 9 * k) emit('white', rx(), y0 - 10, rand(-50, -10), rand(30, 70), rand(3, 4.5), rand(1.2, 2.4), 0, 0, 0, 0.55);
   } else if (id === 'capital') {
     if (Math.random() < dt * 8 * k) emit('ember', rx(), rand(y0 + (y1 - y0) * 0.3, y1), rand(-12, 12), -rand(28, 70), rand(1.6, 2.6), rand(1.6, 3.2), 0, 0, 0, 0.8);
     if (Math.random() < dt * 5 * k) emit('bone', rx(), y0 - 10, rand(-18, 6), rand(14, 34), rand(3, 4.5), rand(1.2, 2.2), 0, 0, 0, 0.35);

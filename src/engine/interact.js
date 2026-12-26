@@ -8,11 +8,13 @@ import { qState, questEvent } from '../quests/quests.js';
 import { saveGame } from '../save/save.js';
 import { sfx } from '../audio/audio.js';
 import { townPortalHere, enterTownPortal } from '../world/townPortal.js';
+import { FROST_BREAK } from '../chapters/peak.js';
 
 // anchors (Chapter II) and seals (Chapter III) reuse the rift mechanics
 const BREAK = {
   anchor: { quest: 'n4', label: 'Horgony megtörése', deny: 'A horgony magja sértetlen – előbb a Dimenzió-szilánkok kellenek hozzá', title: 'Horgony megtörve', sub: 'Egy lánc elszakadt a két világ között' },
   seal: { quest: 'o4', label: 'Pecsét feltörése', deny: 'A pecsét ellenáll – előbb el kell némítanod az Űr Kohóját', title: 'Pecsét feltörve', sub: 'A trónterem kapuja megremeg' },
+  frost: FROST_BREAK,
 };
 
 function closeRift(r) {
