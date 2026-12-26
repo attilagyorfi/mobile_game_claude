@@ -26,16 +26,17 @@ export function setQuality(id) {
 
 const PREFS_KEY = 'kiesPuszta.prefs.v1';
 
-/** The two optional v6 settings live in their own key, so they also work before the first save. */
+/** The optional device settings live in their own key, so they also work before the first save. */
 export function loadPrefs() {
   let o = {};
   try { o = JSON.parse(localStorage.getItem(PREFS_KEY)) || {}; } catch (e) { o = {}; }
   G.settings.hapticsEnabled = o.hapticsEnabled !== false;
+  G.settings.lootMin = o.lootMin === 1 || o.lootMin === 2 ? o.lootMin : 0; // v14 loot filter: 0 all, 1 magic and better, 2 rare and better
   setQuality(QUALITY_IDS.includes(o.graphicsQuality) ? o.graphicsQuality : 'medium');
 }
 
 export function savePrefs() {
-  try { localStorage.setItem(PREFS_KEY, JSON.stringify({ graphicsQuality: G.settings.graphicsQuality, hapticsEnabled: G.settings.hapticsEnabled })); } catch (e) { /* storage full or blocked */ }
+  try { localStorage.setItem(PREFS_KEY, JSON.stringify({ graphicsQuality: G.settings.graphicsQuality, hapticsEnabled: G.settings.hapticsEnabled, lootMin: G.settings.lootMin || 0 })); } catch (e) { /* storage full or blocked */ }
 }
 
 // short, discreet vibration patterns (ms)

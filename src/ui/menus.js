@@ -20,14 +20,15 @@ import { SLOTS, SLOT_NAMES, RARITY, BAG_MAX, maxUpgrade, describeAffix, affixLab
 import { dropItem } from '../loot/drops.js';
 import { LEGENDARIES } from '../legendaries/legendaries.js';
 import { UNIQUES } from '../loot/uniques.js';
+import { SETS, setCounts } from '../loot/sets.js';
 import { icon, itemArt, SKILL_ICON, DOLL } from './icons.js';
 import { PATHS, PATH_IDS, TIER_NEED, ELEMENTS, SPELL_ELEMENT, talent, talentLock, learnTalent, pathPoints } from '../skills/talents.js';
 import { openChest } from '../chests/chests.js';
 import { startPuzzle, stopPuzzle, puzzleAct, puzzleChest, tplPuzzle, setPuzzleRender, forceNote } from '../minigames/puzzles.js';
 import { SCROLL_PRICE } from '../world/townPortal.js';
 import { MAX_SCROLLS } from '../loot/drops.js';
-import { bagFull, findItem, equipFromBag, unequip, discard, compareItems, itemScore, itemVerdict } from '../inventory/inventory.js';
-import { RUNES, runeName, salvageYield, salvage, upgradeCost, canUpgrade, upgradeItem, canSocket, socketCost, ownedRunes, socketRune, sellAllCommon } from '../crafting/crafting.js';
+import { bagFull, findItem, equipFromBag, unequip, discard, compareItems, itemScore, itemVerdict, toggleLock, sortBag } from '../inventory/inventory.js';
+import { RUNES, runeName, salvageYield, salvage, upgradeCost, canUpgrade, upgradeItem, canSocket, socketCost, ownedRunes, socketRune, sellWhere, salvageWhere } from '../crafting/crafting.js';
 import { saveGame, hasSave } from '../save/save.js';
 import { initAudio, sfx, setMuted, setAmbientOn } from '../audio/audio.js';
 import { QUALITY_IDS, QUALITY_NAMES, setQuality, savePrefs, haptic } from '../engine/quality.js';
@@ -36,6 +37,7 @@ let overlay, panel, topbar;
 let current = null;
 let H = {};
 let sel = null; // selected item: { where: 'bag' | 'equip', key }
+let reveal = false; // scroll the item sheet into view on the next render
 let confirmNew = false;
 let confirmDrop = null; // bag item id awaiting a second tap on 'Eldobás'
 let shopTab = 'trade'; // 'trade' | 'forge' | 'runes'
@@ -146,12 +148,16 @@ function finishStory() {
   else if (world.zones) G.banner = { text: world.name, sub: world.zones[0].name, t: 0, life: 3, color: '#e3c27a' };
 }
 
-const TORMENT = ['Normál', 'Kín I', 'Kín II', 'Kín III'];
+const TORMENT = ['Normál', 'Kín I', 'Kín II', 'Kín III', 'Kín IV', 'Kín V', 'Kín VI'];
+/** Rift depth that has to be cleared before a Torment level can be chosen (I–III are open from the start). */
+const tormentNeed = (i) => (i > 3 ? (i - 3) * 4 : 0);
 
 /** Endgame hub: endless rifts and the Torment difficulty. */
 function tplRiftgate() {
   const best = G.flags.riftBest || 0, tor = G.flags.torment || 0;
-  const tb = TORMENT.map((n, i) => `<button class="${i === tor ? 'sel' : 'ghost'}" data-act="torment" data-l="${i}" ${i === tor ? 'disabled' : ''}>${n}</button>`).join('');
+  const tb = TORMENT.map((n, i) => (best >= tormentNeed(i)
+    ? `<button class="${i === tor ? 'sel' : 'ghost'}" data-act="torment" data-l="${i}" ${i === tor ? 'disabled' : ''}>${n}</button>`
+    : `<button class="ghost lock" disabled>${n}<small>${tormentNeed(i)}. mélység után</small></button>`)).join('');
   return `${head('Dimenzió-hasadékok')}
   <div class="pbody scroll">
     <p class="lead">Az Űr Ura elbukott, de a hasadékok még nyitva állnak. Minden mélység erősebb szörnyeket, új Őrt és gazdagabb zsákmányt rejt – a végük ismeretlen.</p>
@@ -163,8 +169,8 @@ function tplRiftgate() {
       </div>
       <div class="card" style="--c:#ff5a6e">
         <div class="chead"><b>Kín</b><small>Jelenleg: ${TORMENT[tor]}</small></div>
-        <p>A világ minden szörnye erősebb lesz: szintenként +60% életerő és +30% sebzés. Cserébe +50% tapasztalat és arany, és jóval több ritka és Legendás zsákmány.</p>
-        <div class="cfoot">${tb}</div>
+        <p>A világ minden szörnye erősebb lesz: szintenként +60% életerő és +30% sebzés. Cserébe +50% tapasztalat és arany, jóval több ritka és Legendás zsákmány, és gyakrabban esnek Készlettárgyak. A IV–VI. fokozat a Végtelen hasadék 4., 8. és 12. mélységének megtisztítása után nyílik meg.</p>
+        <div class="cfoot tfoot">${tb}</div>
       </div>
     </div>
     <p class="note">${note || 'A Kín a teljes világra érvényes, és bármikor visszaállítható ennél a kapunál.'}</p>
@@ -408,7 +414,24 @@ function itemHtml(it) {
     <ul>${it.affixes.map((a) => `<li>${describeAffix(a, it)}</li>`).join('')}
     ${it.rune ? `<li style="color:${RUNES[it.rune.k].color}">◆ ${runeName(it.rune)}: ${RUNES[it.rune.k].desc(it.rune.lv)}</li>` : canSocket(it) ? '<li class="muted">◇ Üres rúnafoglalat</li>' : ''}
     </ul>
-    ${leg ? `<p class="legfx">★ ${leg.desc}</p>` : ''}${it.uq && UNIQUES[it.uq] ? `<p class="legfx uq">✦ ${UNIQUES[it.uq].desc}</p>` : ''}`;
+    ${leg ? `<p class="legfx">★ ${leg.desc}</p>` : ''}${it.uq && UNIQUES[it.uq] ? `<p class="legfx uq">✦ ${UNIQUES[it.uq].desc}</p>` : ''}${setHtml(it)}`;
+}
+
+/** Set block of an item: the pieces (worn ones lit) and the bonuses that are active. */
+function setHtml(it) {
+  const S = it.set && SETS[it.set];
+  if (!S) return '';
+  const eq = G.player.equip, n = setCounts()[it.set] || 0;
+  const pieces = Object.keys(S.pieces).map((sl) => `<span class="${eq[sl] && eq[sl].set === it.set ? 'on' : ''}">${S.pieces[sl]}</span>`).join(' · ');
+  return `<div class="setfx"><b>❖ ${S.name} (${n} / ${Object.keys(S.pieces).length})</b><p>${pieces}</p>
+    <ul>${S.bonuses.map((b) => `<li class="${n >= b.n ? 'on' : ''}">${b.n} darab: ${b.text}</li>`).join('')}</ul></div>`;
+}
+
+/** One line per set the hero wears pieces of (inventory screen). */
+function setSummary() {
+  const n = setCounts(), ids = Object.keys(n);
+  if (!ids.length) return '';
+  return `<p class="setsum">${ids.map((id) => `<span style="color:${SETS[id].color}">❖ ${SETS[id].name} ${n[id]} / 5</span>`).join(' · ')}</p>`;
 }
 
 /** Green "+" / red "−" lines for swapping the worn item for this one. */
@@ -423,7 +446,7 @@ const VERDICT = { 1: ['up', '▲', 'erősebb a viseltnél'], 0: ['eq', '=', 'nag
 function cellHtml(it, on, act = 'pick') {
   const v = VERDICT[itemVerdict(it)];
   return `<button class="cell r-${it.rarity}${it.ancient ? ' r-ancient' : ''} ${on ? 'sel' : ''}" data-act="${act}" data-where="bag" data-key="${it.id}" style="--c:${RARITY[it.rarity].color}" aria-label="${esc(itemName(it))}, ${v[2]}">
-    ${itemArt(it.slot)}<i class="vd ${v[0]}">${v[1]}</i>${it.up ? `<i class="up">+${it.up}</i>` : ''}${it.rune ? `<i class="rn" style="background:${RUNES[it.rune.k].color}"></i>` : ''}${it.leg ? '<i class="st">★</i>' : it.uq ? '<i class="st uq">✦</i>' : ''}
+    ${itemArt(it.slot)}<i class="vd ${v[0]}">${v[1]}</i>${it.up ? `<i class="up">+${it.up}</i>` : ''}${it.rune ? `<i class="rn" style="background:${RUNES[it.rune.k].color}"></i>` : ''}${it.leg ? '<i class="st">★</i>' : it.uq ? '<i class="st uq">✦</i>' : it.set ? '<i class="st set">❖</i>' : ''}${it.lock ? '<i class="lk"></i>' : ''}
   </button>`;
 }
 
@@ -436,6 +459,12 @@ function bagGrid(act) {
   }
   return `<div class="grid">${h}</div>`;
 }
+
+const lockBtn = (it) => `<button class="ghost" data-act="lock">${it.lock ? 'Zár feloldása' : 'Zárolás'}</button>`;
+// bulk actions only ever touch unlocked items that are weaker than what the hero wears
+const weakerOf = (...rar) => (it) => rar.includes(it.rarity) && itemVerdict(it) < 0;
+const isCommon = (it) => it.rarity === 'common';
+const pickCount = (pred) => G.player.bag.filter((it) => !it.lock && pred(it));
 
 function tplEquip() {
   const p = G.player, d = p.d;
@@ -457,10 +486,10 @@ function tplEquip() {
         <div class="item">${itemHtml(it)}</div>
         <div class="item cmp"><small class="cap">${cur ? `Csere erről: ${esc(itemName(cur))}` : 'Üres helyre kerül'}</small><ul class="diff">${compareHtml(it, cur)}</ul></div>
         ${cur ? `<div class="item wornitem"><small class="cap">Jelenleg viselve</small>${itemHtml(cur)}</div>` : ''}
-        <div class="actions"><button data-act="equip" data-key="${it.id}">Felszerelés</button><button class="ghost danger" data-act="discard" data-key="${it.id}">${confirmDrop === it.id ? 'Biztosan eldobod?' : 'Eldobás'}</button></div>`;
+        <div class="actions"><button data-act="equip" data-key="${it.id}">Felszerelés</button>${lockBtn(it)}<button class="ghost danger" data-act="discard" data-key="${it.id}" ${it.lock ? 'disabled' : ''}>${confirmDrop === it.id ? 'Biztosan eldobod?' : 'Eldobás'}</button></div>`;
     } else {
       detail = `<p class="verdict eq">Ezt a tárgyat most viseled <small>(erő: ${itemScore(it)})</small></p><div class="item">${itemHtml(it)}</div>
-        <div class="actions"><button data-act="unequip" data-key="${sel.key}" ${bagFull() ? 'disabled' : ''}>Levesz</button></div>`;
+        <div class="actions"><button data-act="unequip" data-key="${sel.key}" ${bagFull() ? 'disabled' : ''}>Levesz</button>${lockBtn(it)}</div>`;
     }
   }
   const li = (a, b) => `<li><span>${a}</span><b>${b}</b></li>`;
@@ -474,10 +503,11 @@ function tplEquip() {
         ${li('Sebzéscsökkentés', Math.round(d.dr * 100) + '%')}${li('Sebesség', Math.round(d.speed))}
       </ul></div>
       <div class="purse"><span>Arany: <b>${p.gold}</b></span><span>${MATS()}</span><span>Italok: <b>${p.potions}</b> élet · <b>${p.manaPotions}</b> mana</span><span>Hazatérés tekercse: <b>${p.scrolls}</b></span></div>
+      ${setSummary()}
       <p class="legend"><i class="vd up">▲</i> erősebb a viseltnél · <i class="vd down">▼</i> gyengébb · <i class="vd eq">=</i> hasonló</p>
     </div>
     <div>
-      <p class="cap">Táska (${p.bag.length} / ${BAG_MAX})</p>
+      <p class="cap capbar">Táska (${p.bag.length} / ${BAG_MAX})<button class="mini" data-act="sortbag" ${p.bag.length > 1 ? '' : 'disabled'}>Rendezés</button></p>
       ${bagGrid('pick')}
       <div class="detail">${detail}</div>
     </div>
@@ -507,6 +537,9 @@ function tplSettings() {
     <p class="cap">Grafikai minőség</p>
     <div class="seg">${QUALITY_IDS.map((id) => `<button class="${id === q ? 'on' : ''}" data-act="quality" data-q="${id}">${QUALITY_NAMES[id]}</button>`).join('')}</div>
     <p class="note left">${{ low: 'Alacsony: kevesebb részecske, egyszerűsített fények, nincsenek égésnyomok és ködrétegek – gyengébb telefonokra.', medium: 'Közepes: teljes dinamikus megvilágítás fél felbontáson, kiegyensúlyozott részecskeszám.', high: 'Magas: a legtöbb részecske és további légköri rétegek – erős készülékekre.' }[q]}</p>
+    <p class="cap">Tárgyfelvétel</p>
+    <div class="seg">${['Minden tárgy', 'Mágikustól', 'Ritkától'].map((n, i) => `<button class="${(G.settings.lootMin || 0) === i ? 'on' : ''}" data-act="lootmin" data-v="${i}">${n}</button>`).join('')}</div>
+    <p class="note left">A hős csak a kiválasztott ritkaságú vagy annál jobb tárgyakat veszi fel; a többi a földön marad.</p>
     <p class="cap">Visszajelzés és hang</p>
     <div class="menu wide">
       <button data-act="haptics" ${canBuzz ? '' : 'disabled'}>Rezgés: ${canBuzz ? onOff(G.settings.hapticsEnabled) : 'ezen az eszközön nem érhető el'}</button>
@@ -745,11 +778,12 @@ function forgeItems(filter, empty) {
 
 function shopTrade() {
   const p = G.player;
-  const bag = p.bag.map((it) => `<button class="bagitem" data-act="sell" data-key="${it.id}" style="--c:${RARITY[it.rarity].color}">
-      <small>${SLOT_NAMES[it.slot]} · elad: ${sellValue(it)} arany · <i class="vd ${VERDICT[itemVerdict(it)][0]}">${VERDICT[itemVerdict(it)][1]}</i> ${VERDICT[itemVerdict(it)][2]}</small><span>${esc(itemName(it))}</span>
+  const bag = p.bag.map((it) => `<button class="bagitem" data-act="sell" data-key="${it.id}" style="--c:${RARITY[it.rarity].color}" ${it.lock ? 'disabled' : ''}>
+      <small>${it.lock ? 'Zárolva · ' : ''}${SLOT_NAMES[it.slot]} · elad: ${sellValue(it)} arany · <i class="vd ${VERDICT[itemVerdict(it)][0]}">${VERDICT[itemVerdict(it)][1]}</i> ${VERDICT[itemVerdict(it)][2]}</small><span>${esc(itemName(it))}</span>
     </button>`).join('') || '<p class="muted">Nincs eladható tárgy a táskádban.</p>';
-  const commons = p.bag.filter((it) => it.rarity === 'common');
+  const commons = pickCount(isCommon);
   const cg = commons.reduce((a, it) => a + sellValue(it), 0);
+  const weak = pickCount(weakerOf('magic')), wg = weak.reduce((a, it) => a + sellValue(it), 0);
   return `<div>
       <div class="row"><div class="rinfo"><b>Életital</b><span class="val">${p.potions} / ${MAX_POTIONS}</span><small>Visszaadja az életerőd 45%-át.</small></div>
         <button data-act="buy" ${p.gold >= POTION_PRICE && p.potions < MAX_POTIONS ? '' : 'disabled'}>${POTION_PRICE} arany</button></div>
@@ -758,6 +792,7 @@ function shopTrade() {
       <div class="row"><div class="rinfo"><b>Hazatérés tekercse</b><span class="val">${p.scrolls} / ${MAX_SCROLLS}</span><small>Kaput nyit a táborba, és vissza is hoz oda, ahonnan jöttél.</small></div>
         <button data-act="buyscroll" ${p.gold >= SCROLL_PRICE && p.scrolls < MAX_SCROLLS ? '' : 'disabled'}>${SCROLL_PRICE} arany</button></div>
       <button class="wide" data-act="sellcommon" ${commons.length ? '' : 'disabled'}>Minden közönséges (fehér) tárgy eladása${commons.length ? ` (${commons.length} db · ${cg} arany)` : ''}</button>
+      <button class="wide" data-act="sellweak" ${weak.length ? '' : 'disabled'}>Minden gyengébb (▼) mágikus tárgy eladása${weak.length ? ` (${weak.length} db · ${wg} arany)` : ''}</button>
       <p class="note left">${note || '„Jó vasat adok jó aranyért. A felesleges csecsebecséidet is megveszem.”'}</p>
     </div>
     <div>
@@ -777,12 +812,13 @@ function shopForge() {
       ${maxed ? `<p class="note left">Ez a tárgy elérte a jelenleg elérhető legmagasabb (+${maxUpgrade()}) fejlesztést.${maxUpgrade() < 8 ? ' Alamahn a Megtört Bástya terveiből tanulhatna többet.' : maxUpgrade() < 10 ? ' A Bukott Főváros ősi kohója még ennél is többre képes.' : ''}</p>` : `<p class="cost">+${(it.up || 0) + 1} ára: ${need(p.gold, c.gold, 'arany')} · ${need(p.mats.dust, c.dust, 'Rúnapor')}${c.ore ? ` · ${need(p.mats.ore, c.ore, 'Sötét Érc')}` : ''} <small>(minden érték +10%)</small></p>`}
       <div class="actions">
         <button data-act="upgrade" ${canUpgrade(it) ? '' : 'disabled'}>${maxed ? 'Maximális' : `Fejlesztés +${(it.up || 0) + 1}`}</button>
-        ${sel.where === 'bag' ? `<button class="ghost danger" data-act="salvage" data-key="${it.id}">Szétbontás (+${y.dust} por${y.ore ? `, +${y.ore} érc` : ''})</button>` : ''}
+        ${sel.where === 'bag' ? `<button class="ghost danger" data-act="salvage" data-key="${it.id}" ${it.lock ? 'disabled' : ''}>${it.lock ? 'Zárolva – ' : ''}Szétbontás (+${y.dust} por${y.ore ? `, +${y.ore} érc` : ''})</button>` : ''}
       </div>`;
   }
   return `<div>
       <p class="cap">Tárgyaid</p>
       <div class="bag">${forgeItems(null, 'Nincs egyetlen tárgyad sem.')}</div>
+      <button class="wide" data-act="salvweak" ${pickCount(weakerOf('common', 'magic')).length ? '' : 'disabled'}>Minden gyengébb (▼) fehér és kék tárgy szétbontása${pickCount(weakerOf('common', 'magic')).length ? ` (${pickCount(weakerOf('common', 'magic')).length} db)` : ''}</button>
     </div>
     <div>
       <div class="detail">${detail}</div>
@@ -878,6 +914,12 @@ function render() {
   panel.innerHTML = TPL[current]();
   const ns = panel.querySelector('.scroll');
   if (ns) ns.scrollTop = top;
+  if (reveal && ns) {
+    // a freshly picked bag item: bring its sheet into view (it sits under the 30-cell grid)
+    const d = panel.querySelector('.detail');
+    if (d) { const dr = d.getBoundingClientRect(), sr = ns.getBoundingClientRect(); if (dr.top > sr.bottom - 90) ns.scrollTop += dr.top - sr.top - 6; }
+  }
+  reveal = false;
   refreshTopbar();
   if (!portraitRaf && panel.querySelector('canvas[data-guild]')) portraitRaf = requestAnimationFrame(paintPortraits);
 }
@@ -941,6 +983,7 @@ function onClick(e) {
     case 'pick':
       sel = { where: b.dataset.where, key: b.dataset.key };
       confirmDrop = null; note = '';
+      reveal = current === 'equip' && sel.where === 'bag';
       break;
     case 'equip': {
       const it = equipFromBag(b.dataset.key);
@@ -962,10 +1005,23 @@ function onClick(e) {
       break;
     }
     case 'sellcommon': {
-      const g = sellAllCommon();
+      const g = sellWhere(isCommon);
       if (g > 0) { note = `Eladva: +${g} arany.`; sfx('gold'); }
       break;
     }
+    case 'sellweak': {
+      const g = sellWhere(weakerOf('magic'));
+      if (g > 0) { note = `Eladva: +${g} arany.`; sfx('gold'); }
+      break;
+    }
+    case 'salvweak': {
+      const y = salvageWhere(weakerOf('common', 'magic'));
+      if (y) { note = `Szétbontva ${y.n} tárgy: +${y.dust} Rúnapor${y.ore ? `, +${y.ore} Sötét Érc` : ''}.`; sel = null; sfx('forge'); }
+      break;
+    }
+    case 'lock': if (sel) toggleLock(sel.where, sel.key); confirmDrop = null; break;
+    case 'sortbag': sortBag(); sfx('item'); break;
+    case 'lootmin': G.settings.lootMin = +b.dataset.v || 0; savePrefs(); break;
     case 'shoptab': shopTab = b.dataset.id; sel = null; note = ''; break;
     case 'upgrade': {
       const it = sel && findItem(sel.where, sel.key);
@@ -1084,7 +1140,8 @@ function onClick(e) {
       G.hooks.travel('endless', areas.endless.start.x, areas.endless.start.y);
       return;
     case 'torment':
-      G.flags.torment = +b.dataset.l || 0;
+      G.flags.torment = Math.max(0, Math.min(TORMENT.length - 1, +b.dataset.l || 0));
+      if ((G.flags.riftBest || 0) < tormentNeed(G.flags.torment)) { G.flags.torment = 0; break; }
       // re-roll the world with the new difficulty (the hero stands in a safe camp)
       for (const k in areas) areas[k].populated = false;
       populateArea(); world.populated = true;

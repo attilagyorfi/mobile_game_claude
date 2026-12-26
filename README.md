@@ -165,3 +165,16 @@ Quest content and order are unchanged; balance was reworked on purpose.
 ## Worn gear on the hero (v12)
 
 - Every equipped item is now painted on the hero sprite in the colour of its rarity: staff with a gemmed head in the leading hand (the shade's daggers get coloured guards instead), hovering orb, circlet, shoulder guards and collar, amulet, glove cuffs, ring, studded belt, cuffed boots and a cloak border. The portraits on the character sheet and the guild chooser show the same gear (a display set on the chooser while the hero wears nothing yet). Purely cosmetic; nothing in the save changes.
+
+## Balance, Torment IV–VI and item sets (v13)
+
+- **Measured balance**: a simulation of heroes with no, ordinary and full gear showed that equipment multiplied the hero's damage about eightfold by level 40 while monsters barely followed. Monster health and damage now ramp up over the first twenty levels (`src/engine/balance.js`), so an average pack monster lasts about two seconds at every level with ordinary gear.
+- **Torment IV–VI**: three more difficulty levels at the rift gate, unlocked by clearing depth 4, 8 and 12 of the endless rift.
+- **Item sets** (`src/loot/sets.js`): three five-piece sets (A Hamvak Zarándoka, Az Őrző Hagyatéka, A Viharjáró) with bonuses at 2, 3 and 5 worn pieces. Set pieces drop from champions, guardians, elites and solved puzzle chests, more often on higher Torment.
+
+## Item management (v14)
+
+- **Lock** an item so it cannot be discarded, sold or salvaged; **sort** the bag by slot and strength.
+- **Bulk actions**: sell every weaker magic item at the merchant, salvage every weaker common and magic item at the forge (locked items are always kept).
+- **Loot filter** in the settings: pick up everything, magic and better, or rare and better.
+- Picking a bag item scrolls its sheet into view.

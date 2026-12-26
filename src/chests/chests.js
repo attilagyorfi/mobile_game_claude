@@ -3,7 +3,7 @@
 import { G, toast, addText } from '../engine/state.js';
 import { randInt } from '../engine/utils.js';
 import { burst, drawGlow } from '../engine/particles.js';
-import { spawnDrop, dropItem, randomRune } from '../loot/drops.js';
+import { spawnDrop, dropItem, randomRune, setRoll } from '../loot/drops.js';
 import { UNIQUE_IDS } from '../loot/uniques.js';
 import { generateItem } from '../loot/items.js';
 import { questEvent } from '../quests/quests.js';
@@ -45,6 +45,7 @@ export function openChest(c, solved = false) {
       spawnDrop('rune', c.x, c.y, randomRune(L, 0.4));
       const uq = Math.random() < 0.22;
       dropItem(c.x, c.y, uq ? generateItem(L + 1, 'unique', UNIQUE_IDS[randInt(0, UNIQUE_IDS.length - 1)]) : generateItem(L + 1, Math.random() < 0.35 ? 'legendary' : 'rare'));
+      if (setRoll(0.15)) dropItem(c.x, c.y, generateItem(L + 1, 'set'));
       addText(c.x, c.y - 64, 'Rejtett rekesz!', '#7fd8ff', 15, true);
     }
   }

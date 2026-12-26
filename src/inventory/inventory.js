@@ -31,7 +31,20 @@ export function unequip(slot) {
 
 export function discard(id) {
   const p = G.player, i = p.bag.findIndex((it) => it.id === id);
-  if (i >= 0) p.bag.splice(i, 1);
+  if (i >= 0 && !p.bag[i].lock) p.bag.splice(i, 1);
+}
+
+/** Locked items cannot be discarded, sold or salvaged (v14). */
+export function toggleLock(where, key) {
+  const it = findItem(where, key);
+  if (it) { if (it.lock) delete it.lock; else it.lock = true; }
+  return it;
+}
+
+/** Order the bag by slot, strongest first inside a slot. */
+export function sortBag() {
+  const order = Object.keys(G.player.equip);
+  G.player.bag.sort((a, b) => order.indexOf(a.slot) - order.indexOf(b.slot) || itemScore(b) - itemScore(a));
 }
 
 /** Flat totals of an item (upgraded affixes + rune) keyed like stats bonuses. */
@@ -66,7 +79,7 @@ export function itemScore(it) {
   const t = itemTotals(it);
   let s = 0;
   for (const k in t) s += t[k] * (WEIGHT[k] || 1);
-  if (it.leg || it.uq) s *= 1.25;
+  if (it.leg || it.uq || it.set) s *= 1.25;
   return Math.round(s);
 }
 

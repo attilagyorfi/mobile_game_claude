@@ -115,7 +115,7 @@ export function damageEnemy(e, base, o = {}) {
     }
     if (G.player.ascendT > 0) dmg *= 1 + (G.player.ascendBonus || 0);
     crit = Math.random() < d.crit;
-    if (crit) dmg *= 1.8;
+    if (crit) dmg *= d.critMult || 1.8;
     if (d.bane && (e.elite || e.mini || e.boss)) dmg *= 1 + d.bane;
     if (e.hp < e.maxHp * 0.3 && hasUnique('headsman')) dmg *= 1.4;
   } else if (o.crit) crit = true; // combo shards: damage already includes the crit

@@ -2,7 +2,7 @@
 import { G, addText, toast } from '../engine/state.js';
 import { TAU, rand, randInt } from '../engine/utils.js';
 import { burst, drawGlow } from '../engine/particles.js';
-import { generateItem, rollRarity, RARITY, BAG_MAX, itemName } from './items.js';
+import { generateItem, rollRarity, RARITY, RARITY_ORDER, BAG_MAX, itemName } from './items.js';
 import { sfx } from '../audio/audio.js';
 import { qState, questEvent } from '../quests/quests.js';
 import { RUNES, COMMON_RUNE_IDS, RARE_RUNE_IDS, addRune, runeName, runeTierFor } from '../crafting/crafting.js';
@@ -20,7 +20,11 @@ function dropItem(x, y, it) {
   spawnDrop('item', x, y, it);
   if (it.rarity === 'legendary') { sfx('legend'); toast('Legendás tárgy esett!', 2.4); if (G.hooks.haptic) G.hooks.haptic('legend'); }
   else if (it.rarity === 'unique') { sfx('legend'); toast('Egyedi tárgy esett!', 2.4); if (G.hooks.haptic) G.hooks.haptic('legend'); }
+  else if (it.rarity === 'set') { sfx('legend'); toast('Készlettárgy esett!', 2.4); if (G.hooks.haptic) G.hooks.haptic('legend'); }
 }
+/** Set pieces are endgame loot: the odds grow with the Torment level. */
+const setRoll = (base) => Math.random() < base * (1 + 0.5 * (G.flags.torment || 0));
+export { setRoll };
 export { dropItem, randomRune };
 
 export function spawnDrop(kind, x, y, data) {
@@ -37,6 +41,7 @@ export function rollDrops(e) {
     const r = Math.random();
     dropItem(e.x, e.y, generateItem(L + 1, r < 0.14 ? 'unique' : r < 0.22 ? 'legendary' : 'rare'));
     spawnDrop('item', e.x, e.y, generateItem(L, 'magic'));
+    if (setRoll(0.1)) dropItem(e.x, e.y, generateItem(L + 1, 'set'));
     if (Math.random() < 0.6) spawnDrop('rune', e.x, e.y, randomRune(L, 0.4));
     if (Math.random() < 0.5) spawnDrop('scroll', e.x, e.y);
     for (let i = 0; i < 5; i++) spawnDrop('gold', e.x, e.y, randInt(10, 20) + L * 3);
@@ -48,6 +53,7 @@ export function rollDrops(e) {
     dropItem(e.x, e.y, generateItem(L + 1, Math.random() < (e.legend ? 1 : e.type === 'malakor' ? 0.6 : 0.2) ? 'legendary' : 'rare')); // guaranteed Rare or better
     if (Math.random() < 0.5) spawnDrop('rune', e.x, e.y, randomRune(L, 0.25));
     if (Math.random() < 0.12) dropItem(e.x, e.y, generateItem(L + 1, 'unique'));
+    if (setRoll(e.endless ? 0.2 : 0.12)) dropItem(e.x, e.y, generateItem(L + 1, 'set'));
     spawnDrop('scroll', e.x, e.y);
     if (e.type === 'malakor') { spawnDrop('item', e.x, e.y, generateItem(L + 2, 'rare')); for (let i = 0; i < 8; i++) spawnDrop('gold', e.x, e.y, randInt(25, 45)); }
     spawnDrop('manapotion', e.x, e.y);
@@ -62,6 +68,7 @@ export function rollDrops(e) {
   if (e.elite) {
     for (let i = 0; i < 3; i++) spawnDrop('gold', e.x, e.y, randInt(8, 16) + L * 2);
     { const r = Math.random(); dropItem(e.x, e.y, generateItem(L, r < 0.03 ? 'unique' : r < 0.1 ? 'legendary' : r < 0.42 ? 'rare' : 'magic')); }
+    if (setRoll(0.025)) dropItem(e.x, e.y, generateItem(L, 'set'));
     if (Math.random() < 0.12) spawnDrop('scroll', e.x, e.y);
     if (Math.random() < 0.15) spawnDrop('rune', e.x, e.y, randomRune(L));
     if (Math.random() < 0.5) spawnDrop(Math.random() < 0.5 ? 'potion' : 'manapotion', e.x, e.y);
@@ -79,6 +86,8 @@ export function rollDrops(e) {
   if (Math.random() < 0.0015) dropItem(e.x, e.y, generateItem(L, 'unique'));
   if (Math.random() < 0.1 * (1 + 0.25 * tor)) spawnDrop('item', e.x, e.y, generateItem(L, rollRarity(Math.min(0.08, L * 0.008) * (1 + 0.5 * tor))));
 }
+
+let filterTold = false; // the loot filter explains itself once per session
 
 export function updateDrops(dt) {
   const p = G.player;
@@ -133,6 +142,9 @@ export function updateDrops(dt) {
         addText(p.x, p.y - 66, 'Lényesszencia', '#8fe0a0', 14);
         burst('heal', p.x, p.y - 24, 10, 90, 0.5, 6);
         sfx('orb'); questEvent('essence'); taken = true;
+      } else if (d.kind === 'item' && RARITY_ORDER.indexOf(d.data.rarity) < (G.settings.lootMin || 0)) {
+        // loot filter: lesser items stay on the ground
+        if (!filterTold) { filterTold = true; toast('Tárgyszűrő: a gyengébb ritkaságú tárgyak a földön maradnak (Beállítások)', 3.2); }
       } else if (d.kind === 'item') {
         if (p.bag.length < BAG_MAX) {
           p.bag.push(d.data);
@@ -142,7 +154,7 @@ export function updateDrops(dt) {
         } else toast('A táska megtelt – adj el vagy cserélj tárgyat');
       }
     }
-    const special = d.data && (d.data.rarity === 'legendary' || d.data.rarity === 'unique');
+    const special = d.data && (d.data.rarity === 'legendary' || d.data.rarity === 'unique' || d.data.rarity === 'set');
     const maxAge = d.kind === 'item' || d.kind === 'essence' || d.kind === 'rune' || d.kind === 'scroll' ? (special ? 900 : 180) : 45;
     if (taken || d.t > maxAge) { arr[i] = arr[arr.length - 1]; arr.pop(); }
   }
@@ -243,8 +255,8 @@ export function drawDrop(ctx, d, time) {
       if (mark) { ctx.fillStyle = v > 0 ? '#7fe07a' : '#e0605a'; ctx.fillText(mark, -nw / 2 - 1, -22); }
     }
     ctx.globalCompositeOperation = 'lighter';
-    const leg = d.data.rarity === 'legendary', uq = d.data.rarity === 'unique';
-    const kind = leg ? 'fire' : uq ? 'frost' : d.data.rarity === 'rare' ? 'gold' : d.data.rarity === 'magic' ? 'mana' : 'white';
+    const leg = d.data.rarity === 'legendary', st = d.data.rarity === 'set', uq = d.data.rarity === 'unique' || st;
+    const kind = leg ? 'fire' : st ? 'heal' : uq ? 'frost' : d.data.rarity === 'rare' ? 'gold' : d.data.rarity === 'magic' ? 'mana' : 'white';
     drawGlow(ctx, kind, 0, -4, 20, 0.55);
     if (leg) {
       // classic tall orange beam marks legendary loot
@@ -255,9 +267,9 @@ export function drawDrop(ctx, d, time) {
     } else if (uq) {
       // a teal beam for unique relics
       const gr = ctx.createLinearGradient(0, -300, 0, 0);
-      gr.addColorStop(0, 'rgba(63,224,197,0)'); gr.addColorStop(1, 'rgba(63,224,197,0.8)');
+      gr.addColorStop(0, st ? 'rgba(111,227,106,0)' : 'rgba(63,224,197,0)'); gr.addColorStop(1, st ? 'rgba(111,227,106,0.8)' : 'rgba(63,224,197,0.8)');
       ctx.fillStyle = gr; ctx.fillRect(-4 - Math.sin(time * 5), -300, 8 + Math.sin(time * 5) * 2, 300);
-      drawGlow(ctx, 'frost', 0, -4, 36, 0.8);
+      drawGlow(ctx, st ? 'heal' : 'frost', 0, -4, 36, 0.8);
     } else if (d.data.rarity === 'rare') {
       // light pillar marks rare loot
       const gr = ctx.createLinearGradient(0, -150, 0, 0);

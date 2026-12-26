@@ -1,11 +1,12 @@
 // Item (relic) generation: 10 slots, 5 rarities, random affixes.
 // Optional item fields (v3): up (upgrade level 0..5), rune ({ k, lv }), leg (legendary id);
-// v8: uq (unique id) on items of the 'unique' rarity.
+// v8: uq (unique id) on items of the 'unique' rarity; v13: set (set id) on items of the 'set' rarity.
 import { G } from '../engine/state.js';
 import { rand, randInt, pick } from '../engine/utils.js';
 import { LEGENDARIES, LEGENDARY_IDS } from '../legendaries/legendaries.js';
 import { guild } from '../guild/guilds.js';
 import { UNIQUES, UNIQUE_IDS } from './uniques.js';
+import { SETS, SET_IDS } from './sets.js';
 
 export const SLOTS = ['helm', 'amulet', 'cloak', 'wand', 'armor', 'orb', 'gloves', 'ring', 'belt', 'boots'];
 export const SLOT_NAMES = { ring: 'Gyűrű', amulet: 'Amulett', cloak: 'Köpeny', wand: 'Pálca', helm: 'Süveg', armor: 'Köntös', orb: 'Gömb', gloves: 'Kesztyű', belt: 'Öv', boots: 'Csizma' };
@@ -28,8 +29,9 @@ export const RARITY = {
   rare: { name: 'Ritka', color: '#ffd84a', affixes: [3, 4], mul: 1.3, sell: 55 },
   legendary: { name: 'Legendás', color: '#ff8a1e', affixes: [4, 4], mul: 1.5, sell: 180 },
   unique: { name: 'Egyedi', color: '#3fe0c5', affixes: [3, 3], mul: 1.45, sell: 160 },
+  set: { name: 'Készlet', color: '#6fe36a', affixes: [3, 3], mul: 1.35, sell: 150 },
 };
-export const RARITY_ORDER = ['common', 'magic', 'rare', 'legendary', 'unique'];
+export const RARITY_ORDER = ['common', 'magic', 'rare', 'legendary', 'unique', 'set'];
 export const BAG_MAX = 30;
 export const MAX_UPGRADE = 5;
 /** Upgrade cap: +5, +8 once Alamahn has the Bastion plans, +10 after the forge of the capital. */
@@ -72,11 +74,13 @@ export function generateItem(ilvl, rarity = rollRarity(), legId = null) {
   const R = RARITY[rarity];
   const leg = rarity === 'legendary' ? legId || pick(LEGENDARY_IDS) : null;
   const uq = rarity === 'unique' ? (UNIQUES[legId] ? legId : pick(UNIQUE_IDS)) : null;
-  const slot = leg ? LEGENDARIES[leg].slot : uq ? UNIQUES[uq].slot : pick(SLOTS);
+  const set = rarity === 'set' ? (SETS[legId] ? legId : pick(SET_IDS)) : null;
+  const slot = leg ? LEGENDARIES[leg].slot : uq ? UNIQUES[uq].slot : set ? pick(Object.keys(SETS[set].pieces)) : pick(SLOTS);
   const count = randInt(R.affixes[0], R.affixes[1]);
   const keys = [];
   // wands always carry a spell damage bonus, cloaks lean defensive; uniques have a fixed set
   if (uq) for (const k of UNIQUES[uq].affixes) keys.push(k === 'spell' ? pick(SPELL_KEYS) : k);
+  else if (set) keys.push(pick(SETS[set].lean));
   else if (slot === 'wand') keys.push(pick(SPELL_KEYS));
   if (!uq && slot === 'cloak' && Math.random() < 0.7) keys.push(pick(['hp', 'vit', 'str', 'hpRegen']));
   const rule = SLOT_RULES[slot];
@@ -94,9 +98,11 @@ export function generateItem(ilvl, rarity = rollRarity(), legId = null) {
   if (rarity === 'rare') name += ` – ${pick(SUFFIXES)}`;
   if (leg) name = LEGENDARIES[leg].name;
   if (uq) name = UNIQUES[uq].name;
+  if (set) name = SETS[set].pieces[slot];
   const it = { id: `${Date.now().toString(36)}-${nextId++}`, slot, rarity, ilvl, name, affixes, up: 0, rune: null };
   if (leg) it.leg = leg;
   if (uq) it.uq = uq;
+  if (set) it.set = set;
   return it;
 }
 

@@ -18,7 +18,7 @@ const RARITY_GLOW = { magic: ['mana', 0.3], rare: ['gold', 0.34], legendary: ['f
 
 // worn gear is painted on the hero in the colour of its rarity
 const gearCol = (p, slot) => { const it = p.equip[slot]; return it ? (RARITY[it.rarity] || RARITY.common).color : null; };
-const GEAR_GLOW = { common: 'white', magic: 'mana', rare: 'gold', legendary: 'fire', unique: 'heal' };
+const GEAR_GLOW = { common: 'white', magic: 'mana', rare: 'gold', legendary: 'fire', unique: 'frost', set: 'heal' };
 const gearGlow = (p, slot) => (p.equip[slot] ? GEAR_GLOW[p.equip[slot].rarity] || 'white' : null);
 const LEATHER = '#7a4d2c', STEEL = '#8f8c99', WOOD = '#5b3a1e';
 function gem(ctx, x, y, r, col) {

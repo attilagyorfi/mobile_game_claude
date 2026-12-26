@@ -35,7 +35,7 @@ export function runeBonus(r, out) {
   else if (r.k === 'void') add('bane', 6 * r.lv);
 }
 
-const SALVAGE = { common: [2, 0], magic: [4, 1], rare: [8, 3], legendary: [20, 10], unique: [16, 8] };
+const SALVAGE = { common: [2, 0], magic: [4, 1], rare: [8, 3], legendary: [20, 10], unique: [16, 8], set: [16, 8] };
 
 export function salvageYield(it) {
   const [d, o] = SALVAGE[it.rarity];
@@ -46,7 +46,7 @@ export function salvageYield(it) {
 /** Break a bag item down into Rune Dust and Dark Ore. */
 export function salvage(id) {
   const p = G.player, i = p.bag.findIndex((it) => it.id === id);
-  if (i < 0) return null;
+  if (i < 0 || p.bag[i].lock) return null;
   const y = salvageYield(p.bag[i]);
   if (p.bag[i].rune) addRune(p.bag[i].rune.k, p.bag[i].rune.lv); // the rune is recovered
   p.bag.splice(i, 1);
@@ -73,7 +73,7 @@ export function upgradeItem(it) {
   return true;
 }
 
-export const canSocket = (it) => it.rarity === 'rare' || it.rarity === 'legendary' || it.rarity === 'unique';
+export const canSocket = (it) => it.rarity === 'rare' || it.rarity === 'legendary' || it.rarity === 'unique' || it.rarity === 'set';
 export const socketCost = (lv) => 120 * lv;
 
 export function addRune(k, lv) {
@@ -100,12 +100,21 @@ export function socketRune(it, k, lv) {
 }
 
 /** Convenience: sell every common (white) item in the bag. Returns gold earned. */
-export function sellAllCommon() {
+/** Sell every bag item the predicate picks; locked items always stay. Returns the gold earned. */
+export function sellWhere(pred) {
   const p = G.player;
   let gold = 0;
-  p.bag = p.bag.filter((it) => { if (it.rarity !== 'common') return true; gold += sellValue(it); return false; });
+  p.bag = p.bag.filter((it) => { if (it.lock || !pred(it)) return true; gold += sellValue(it); return false; });
   p.gold += gold;
   return gold;
+}
+
+/** Salvage every bag item the predicate picks; locked items always stay. Returns the totals or null. */
+export function salvageWhere(pred) {
+  const ids = G.player.bag.filter((it) => !it.lock && pred(it)).map((it) => it.id);
+  const sum = { n: 0, dust: 0, ore: 0 };
+  for (const id of ids) { const y = salvage(id); if (y) { sum.n++; sum.dust += y.dust; sum.ore += y.ore; } }
+  return sum.n ? sum : null;
 }
 
 /** Rune tier that monsters of a given level drop. */
