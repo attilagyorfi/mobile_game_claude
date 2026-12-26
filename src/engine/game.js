@@ -1,11 +1,11 @@
 // Game orchestrator: delta-time loop, camera, area transitions and the render
 // pipeline (ground -> y-sorted actors -> lightmap darkness -> glows -> HUD).
-import { G, banner } from './state.js';
+import { G, banner, toast } from './state.js';
 import { clamp, makeCanvas } from './utils.js';
 import { initInput, input } from './input.js';
 import { updateParticles, drawParticles, clearParticles, drawGlow } from './particles.js';
 import { updateInteract } from './interact.js';
-import { initWorld, world, areas, setArea, zoneAt, surfaceOf, drawGround, drawProp, drawAreaGlow, emitAreaFx, lightOn } from '../world/world.js';
+import { initWorld, world, areas, setArea, zoneAt, surfaceOf, drawGround, drawProp, drawAreaGlow, emitAreaFx, lightOn, inCamp } from '../world/world.js';
 import { STORY } from '../story/story.js';
 import { createPlayer, updatePlayer, respawnPlayer } from '../player/player.js';
 import { drawPlayer } from '../player/playerRender.js';
@@ -23,12 +23,12 @@ import { questEvent } from '../quests/quests.js';
 import { drawHUD } from '../ui/hud.js';
 import { initMenus, openMenu, closeMenu, refreshTopbar, currentMenu } from '../ui/menus.js';
 import { saveGame, loadGame, clearSave } from '../save/save.js';
-import { updateAudio, setMuted, setAmbientOn, setAmbience, sfx } from '../audio/audio.js';
+import { updateAudio, setMuted, setAmbientOn, setAmbience, setMusic, setMusicOn, sfx } from '../audio/audio.js';
 import { updateHazards, drawHazards, clearHazards } from '../elites/elites.js';
 import { drawComboFx } from '../combos/combos.js';
-import { Q, loadPrefs, haptic } from './quality.js';
+import { Q, loadPrefs, haptic, watchFrame, QUALITY_NAMES } from './quality.js';
 import { updateFx, drawFxGround, drawFxAir, eachFxLight, clearFx } from '../fx/fx.js';
-import { updateAtmosphere, drawAtmosphere } from '../fx/atmosphere.js';
+import { updateAtmosphere, drawAtmosphere, skyLight } from '../fx/atmosphere.js';
 import { drawTitleScene } from '../ui/titleScene.js';
 import { drawTownPortal } from '../world/townPortal.js';
 import { updateDungeon } from '../dungeon/dungeon.js';
@@ -183,6 +183,8 @@ export function initGame() {
   G.hooks.onQuality = () => { if (canvas) resize(); };
   G.hooks.haptic = haptic;
   loadPrefs();
+  G.hooks.onAutoQuality = (id, up) => toast(`Grafikai minőség: ${QUALITY_NAMES[id]} (${up ? 'a játék simán fut' : 'a simább játékért'})`, 3);
+  setMusicOn(G.settings.music);
   resize();
   window.addEventListener('resize', resize);
   window.addEventListener('orientationchange', () => setTimeout(resize, 200));
@@ -280,6 +282,7 @@ function update(dt) {
     if (m.y < -0.05) m.y = 1.05;
   }
   setAmbience(G.mode === 'title' ? 'surface' : world.ambient || 'surface');
+  setMusic(G.mode === 'title' ? 'surface' : G.boss && !G.boss.dead ? 'boss' : G.player && inCamp(G.player.x, G.player.y) ? 'camp' : world.ambient || 'surface');
   if (G.mode === 'play') {
     // hit-stop: a few frozen frames sell the weight of a combo
     if (G.hitStop > 0) { G.hitStop -= dt; updateAudio(dt, G.player.flameOn); return; }
@@ -340,7 +343,8 @@ function drawDarkness(cx, cy, time) {
   g.setTransform(1, 0, 0, 1, 0, 0);
   g.globalCompositeOperation = 'source-over';
   g.clearRect(0, 0, lightCv.width, lightCv.height);
-  g.fillStyle = `rgba(6,5,4,${world.dark})`;
+  const sky = skyLight();
+  g.fillStyle = `rgba(6,5,4,${world.dark * sky.dark})`;
   g.fillRect(0, 0, lightCv.width, lightCv.height);
   g.globalCompositeOperation = 'destination-out';
   const hole = (wx, wy, r, strength) => {
@@ -354,7 +358,7 @@ function drawDarkness(cx, cy, time) {
     g.fillRect(x - R, y - R, R * 2, R * 2);
   };
   const flick = 1 + Math.sin(time * 9) * 0.012 + Math.sin(time * 23.7) * 0.008;
-  hole(p.x, p.y - 26, world.lightR * flick * (p.flameOn ? 1.1 : 1), 1);
+  hole(p.x, p.y - 26, world.lightR * sky.reach * flick * (p.flameOn ? 1.1 : 1), 1);
   for (const l of world.lights) {
     if (!lightOn(l)) continue;
     if (q.flicker && (l.kind === 'fire' || l.kind === 'torch')) {
@@ -537,6 +541,7 @@ function frame(t) {
     perfT = 0; perfN = 0;
   }
   frameDt = dt;
+  if (G.mode === 'play' && !G.fade) watchFrame(raw);
   update(dt);
   render();
   requestAnimationFrame(frame);

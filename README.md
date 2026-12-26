@@ -178,3 +178,13 @@ Quest content and order are unchanged; balance was reworked on purpose.
 - **Bulk actions**: sell every weaker magic item at the merchant, salvage every weaker common and magic item at the forge (locked items are always kept).
 - **Loot filter** in the settings: pick up everything, magic and better, or rare and better.
 - Picking a bag item scrolls its sheet into view.
+
+## Music, weather and day/night (v15)
+
+- **Generated music** (`src/audio/audio.js`): every region has its own mode, root and tempo; a random walk on the scale is plucked over a held bass, so the tune never loops. Camps are gentler, guardians and champions bring a driving pulse. It has its own switch in the settings.
+- **Weather** (`src/fx/atmosphere.js`): rain with thunder on the marsh, dust storms on the waste, ash fall over the capital; each comes and goes on its own.
+- **Day and night**: under the open sky the darkness thins by day and closes in at night on an eight-minute cycle, with a warm glow at dawn and dusk. All of it is cosmetic.
+
+## Automatic quality (v16)
+
+- With **Automatikus minőség** on (the default for new installs) the game watches its frame rate, steps the graphics preset down when it stutters and back up after a long smooth stretch. Choosing a preset by hand turns it off.

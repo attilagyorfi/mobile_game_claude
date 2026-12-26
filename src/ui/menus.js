@@ -20,6 +20,7 @@ import { SLOTS, SLOT_NAMES, RARITY, BAG_MAX, maxUpgrade, describeAffix, affixLab
 import { dropItem } from '../loot/drops.js';
 import { LEGENDARIES } from '../legendaries/legendaries.js';
 import { UNIQUES } from '../loot/uniques.js';
+import { toggleWeather } from '../fx/atmosphere.js';
 import { SETS, setCounts } from '../loot/sets.js';
 import { icon, itemArt, SKILL_ICON, DOLL } from './icons.js';
 import { PATHS, PATH_IDS, TIER_NEED, ELEMENTS, SPELL_ELEMENT, talent, talentLock, learnTalent, pathPoints } from '../skills/talents.js';
@@ -30,8 +31,8 @@ import { MAX_SCROLLS } from '../loot/drops.js';
 import { bagFull, findItem, equipFromBag, unequip, discard, compareItems, itemScore, itemVerdict, toggleLock, sortBag } from '../inventory/inventory.js';
 import { RUNES, runeName, salvageYield, salvage, upgradeCost, canUpgrade, upgradeItem, canSocket, socketCost, ownedRunes, socketRune, sellWhere, salvageWhere } from '../crafting/crafting.js';
 import { saveGame, hasSave } from '../save/save.js';
-import { initAudio, sfx, setMuted, setAmbientOn } from '../audio/audio.js';
-import { QUALITY_IDS, QUALITY_NAMES, setQuality, savePrefs, haptic } from '../engine/quality.js';
+import { initAudio, sfx, setMuted, setAmbientOn, setMusicOn } from '../audio/audio.js';
+import { QUALITY_IDS, QUALITY_NAMES, setQuality, setAutoQuality, savePrefs, haptic } from '../engine/quality.js';
 
 let overlay, panel, topbar;
 let current = null;
@@ -536,6 +537,8 @@ function tplSettings() {
   <div class="pbody scroll">
     <p class="cap">Grafikai minőség</p>
     <div class="seg">${QUALITY_IDS.map((id) => `<button class="${id === q ? 'on' : ''}" data-act="quality" data-q="${id}">${QUALITY_NAMES[id]}</button>`).join('')}</div>
+    <div class="menu wide"><button data-act="autoq">Automatikus minőség: ${onOff(!!G.settings.autoQuality)}</button></div>
+    <p class="note left">Automatikus módban a játék figyeli a képkockaszámot: ha akadozik, lejjebb veszi a minőséget, ha tartósan simán fut, visszaemeli. Ha kézzel választasz minőséget, az automatika kikapcsol.</p>
     <p class="note left">${{ low: 'Alacsony: kevesebb részecske, egyszerűsített fények, nincsenek égésnyomok és ködrétegek – gyengébb telefonokra.', medium: 'Közepes: teljes dinamikus megvilágítás fél felbontáson, kiegyensúlyozott részecskeszám.', high: 'Magas: a legtöbb részecske és további légköri rétegek – erős készülékekre.' }[q]}</p>
     <p class="cap">Tárgyfelvétel</p>
     <div class="seg">${['Minden tárgy', 'Mágikustól', 'Ritkától'].map((n, i) => `<button class="${(G.settings.lootMin || 0) === i ? 'on' : ''}" data-act="lootmin" data-v="${i}">${n}</button>`).join('')}</div>
@@ -543,6 +546,7 @@ function tplSettings() {
     <p class="cap">Visszajelzés és hang</p>
     <div class="menu wide">
       <button data-act="haptics" ${canBuzz ? '' : 'disabled'}>Rezgés: ${canBuzz ? onOff(G.settings.hapticsEnabled) : 'ezen az eszközön nem érhető el'}</button>
+      <button data-act="music">Zene: ${onOff(G.settings.music !== false)}</button>
       <button data-act="ambient">Háttérhang: ${onOff(G.settings.ambient)}</button>
       <button data-act="sfxtoggle">Hangeffektek: ${onOff(G.settings.sfx)}</button>
       <button data-act="fullscreen">Teljes képernyő</button>
@@ -564,6 +568,8 @@ function tplPause() {
       ${G.settings.debug ? `<button data-act="cheat">+1000 Arany &amp; +1 Szint</button>
       <button data-act="cheatleg">Legendás tárgy dobása</button>
       <button data-act="cheatmats">+50 Rúnapor &amp; Érc</button>
+      <button data-act="cheatweather">Időjárás váltása</button>
+      <button data-act="cheatday">Napszak léptetése (+2 perc)</button>
       <button data-act="cheatwp2">2. Fejezet Útpont feloldása</button>
       <button data-act="cheatlvl5">+5 Szint</button>
       <button data-act="cheatwp3">3. Fejezet Útpont feloldása</button>
@@ -1158,8 +1164,12 @@ function onClick(e) {
     }
     case 'settings': showSettings = true; note = ''; break;
     case 'setback': showSettings = false; note = ''; break;
-    case 'quality': setQuality(b.dataset.q); savePrefs(); break;
+    case 'quality': setQuality(b.dataset.q); setAutoQuality(false); savePrefs(); break;
+    case 'autoq': setAutoQuality(!G.settings.autoQuality); savePrefs(); break;
     case 'haptics': G.settings.hapticsEnabled = !G.settings.hapticsEnabled; savePrefs(); haptic('combo'); break;
+    case 'cheatweather': toggleWeather(); note = 'Az időjárás fordul.'; break;
+    case 'cheatday': G.time += 120; note = 'Telik az idő.'; break;
+    case 'music': G.settings.music = G.settings.music === false; setMusicOn(G.settings.music); savePrefs(); break;
     case 'ambient': G.settings.ambient = !G.settings.ambient; G.settings.soundTouched = true; setAmbientOn(G.settings.ambient); break;
     case 'sfxtoggle': G.settings.sfx = !G.settings.sfx; G.settings.soundTouched = true; setMuted(!G.settings.sfx); break;
     case 'fullscreen': {

@@ -5,7 +5,8 @@ let noiseBuf = null;
 let fire = null;
 let wind = null;
 let muted = false; // sound effects off
-let sfxBus = null, ambBus = null, caveBus = null;
+let sfxBus = null, ambBus = null, caveBus = null, musBus = null, musEcho = null;
+let musicOn = true, mood = 'none', beatT = 0, step = 0, noteI = 4;
 let ambientOn = true;
 let ambience = 'none'; // 'surface' | 'cave' | 'none'
 let drone = null, caveDrone = null;
@@ -49,6 +50,13 @@ export function initAudio() {
     const delay = ac.createDelay(1); delay.delayTime.value = 0.31;
     const fb = ac.createGain(); fb.gain.value = 0.45;
     caveBus.connect(delay); delay.connect(fb); fb.connect(delay); delay.connect(ambBus);
+    // music: its own bus with a long, soft echo
+    musBus = ac.createGain(); musBus.gain.value = musicOn ? 0.55 : 0; musBus.connect(master);
+    musEcho = ac.createGain(); musEcho.gain.value = 0.5;
+    const md = ac.createDelay(1.5); md.delayTime.value = 0.47;
+    const mfb = ac.createGain(); mfb.gain.value = 0.38;
+    const mlp = ac.createBiquadFilter(); mlp.type = 'lowpass'; mlp.frequency.value = 1500;
+    musEcho.connect(md); md.connect(mlp); mlp.connect(mfb); mfb.connect(md); mlp.connect(musBus);
     noiseBuf = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate);
     const d = noiseBuf.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
@@ -183,6 +191,7 @@ export function sfx(name) {
 /** Called every frame: drives the crackling fire loop of the Flame spell. */
 export function updateAudio(dt, flameOn) {
   if (!ac) return;
+  updateMusic(dt);
   if (ambientOn && ambience === 'surface') {
     // slow random gusts sweep the wind filter
     gustT -= dt;
@@ -234,6 +243,72 @@ export function updateAudio(dt, flameOn) {
   const target = flameOn && !muted ? 0.14 + Math.random() * 0.16 : 0;
   fire.g.gain.setTargetAtTime(target, ac.currentTime, 0.05);
   if (flameOn && !muted && Math.random() < dt * 16) noise(0.03, 0.1 + Math.random() * 0.1, 'highpass', 2200 + Math.random() * 2500);
+}
+
+// ---------- generated music (v15) ----------
+// Each region has a mode, a root and a tempo; a slow random walk on the scale is plucked over a
+// held bass note, so the tune never loops. Guardians and champions switch to a driving pulse.
+const MOODS = {
+  camp: { root: 130.8, scale: [0, 2, 4, 7, 9], bpm: 58, dens: 0.5, wave: 'triangle' },
+  surface: { root: 110, scale: [0, 2, 3, 7, 8, 10], bpm: 52, dens: 0.42, wave: 'triangle' },
+  marsh: { root: 98, scale: [0, 1, 3, 5, 7, 8], bpm: 44, dens: 0.36, wave: 'sine' },
+  city: { root: 92.5, scale: [0, 1, 4, 5, 7, 8], bpm: 50, dens: 0.4, wave: 'triangle' },
+  cave: { root: 82.4, scale: [0, 3, 5, 6, 7, 10], bpm: 40, dens: 0.3, wave: 'sine' },
+  rift: { root: 73.4, scale: [0, 1, 3, 6, 7, 9], bpm: 62, dens: 0.45, wave: 'triangle' },
+  boss: { root: 82.4, scale: [0, 1, 3, 5, 6, 8], bpm: 104, dens: 0.62, wave: 'sawtooth', drive: true },
+};
+
+function mnote(freq, dur, vol, type, echo = 0.6) {
+  const t = ac.currentTime, o = ac.createOscillator(), g = ac.createGain();
+  o.type = type; o.frequency.setValueAtTime(freq, t);
+  g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g); g.connect(musBus);
+  if (echo) { const e = ac.createGain(); e.gain.value = echo; g.connect(e); e.connect(musEcho); }
+  o.start(t); o.stop(t + dur + 0.05);
+}
+
+/** Region of the music: one of the MOODS keys, or 'none'. */
+export function setMusic(kind) { if (mood !== kind) { mood = kind; beatT = 0.6; step = 0; } }
+
+export function setMusicOn(on) {
+  musicOn = !!on;
+  if (musBus) musBus.gain.setTargetAtTime(musicOn ? 0.55 : 0, ac.currentTime, 0.2);
+}
+
+function updateMusic(dt) {
+  const M = MOODS[mood];
+  if (!M || !musicOn) return;
+  beatT -= dt;
+  if (beatT > 0) return;
+  beatT += 30 / M.bpm; // eighth notes
+  const s = step++ % 16, deg = (i) => M.root * Math.pow(2, (M.scale[i % M.scale.length] + 12 * Math.floor(i / M.scale.length)) / 12);
+  if (s === 0 || s === 8) {
+    // bass: root, then the fourth or fifth of the mode
+    const f = s === 0 ? M.root / 2 : deg(Math.random() < 0.5 ? 3 : 2) / 2;
+    mnote(f, M.drive ? 1.1 : 3.2, M.drive ? 0.11 : 0.085, 'sine', 0);
+    if (!M.drive) mnote(f * 1.5, 3, 0.03, 'triangle', 0.3);
+  }
+  if (M.drive && (s % 4 === 0 || s % 8 === 6)) {
+    // war drum
+    const t = ac.currentTime, o = ac.createOscillator(), g = ac.createGain();
+    o.frequency.setValueAtTime(110, t); o.frequency.exponentialRampToValueAtTime(42, t + 0.16);
+    g.gain.setValueAtTime(0.16, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.22);
+    o.connect(g); g.connect(musBus); o.start(t); o.stop(t + 0.25);
+  }
+  if (Math.random() < M.dens * (s % 2 ? 0.6 : 1)) {
+    // melody: a small step most of the time, now and then a leap; stays inside two octaves
+    noteI += Math.random() < 0.8 ? (Math.random() < 0.5 ? -1 : 1) : (Math.random() < 0.5 ? -3 : 3);
+    const top = M.scale.length * 2;
+    if (noteI < 2) noteI = 3; else if (noteI > top) noteI = top - 2;
+    mnote(deg(noteI), M.drive ? 0.5 : 1.5, M.drive ? 0.035 : 0.05, M.wave);
+  }
+}
+
+/** Distant thunder for the rain of the marsh. */
+export function thunder() {
+  if (!ac || muted) return;
+  noise(1.8, 0.3, 'lowpass', 260, 50, 0.12);
+  noise(0.9, 0.16, 'lowpass', 140, 40, 0.7);
 }
 
 export function setMuted(m) {
